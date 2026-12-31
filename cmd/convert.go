@@ -33,7 +33,7 @@ var convertCmd = &cobra.Command{
 	Short: "Convert scholarly metadata from one format to another",
 	Long: `Convert scholarly metadata between formats. Example usage:
 
-commonmeta 10.5555/12345678
+commonmeta convert 10.5555/12345678
 commonmeta convert 10.5555/12345678 -f crossref -t citation --style vancouver --locale de-DE`,
 
 	Run: func(cmd *cobra.Command, args []string) {
@@ -67,7 +67,8 @@ commonmeta convert 10.5555/12345678 -f crossref -t citation --style vancouver --
 			input = args[0]
 			id, identifierType = utils.ValidateID(input)
 			if slices.Contains(commonmeta.WorkTypes, identifierType) {
-				if from == "" {
+				// the source of a DOI is detected from its registration agency below
+				if from == "" && identifierType != "DOI" {
 					from = "commonmeta"
 				}
 			} else if slices.Contains(commonmeta.PersonTypes, identifierType) {
