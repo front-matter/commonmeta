@@ -9,17 +9,14 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"os"
 	"path"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/front-matter/commonmeta/commonmeta"
 	"github.com/front-matter/commonmeta/ioutils"
 	"github.com/front-matter/commonmeta/jsonutils"
 	"github.com/front-matter/commonmeta/utils"
-	"github.com/front-matter/commonmeta/vocabularies"
 	"github.com/parquet-go/parquet-go"
 	"gopkg.in/yaml.v3"
 )
@@ -116,7 +113,6 @@ var RORVersions = map[string]string{
 	"v1.70": "2025-08-26",
 	"v1.71": "2025-09-22",
 }
-var DefaultVersion = "v1.71"
 
 // RORZenodoIDs contains the Zenodo IDs for the ROR data releases.
 var RORZenodoIDs = map[string]string{
@@ -134,10 +130,6 @@ var RORZenodoIDs = map[string]string{
 	"v1.70": "16950727",
 	"v1.71": "17178491",
 }
-
-var ArchivedFilename = fmt.Sprintf("%s-%s-ror-data_schema_v2.json", DefaultVersion, RORVersions[DefaultVersion])
-var RORFilename = fmt.Sprintf("%s-%s-ror-data.zip", DefaultVersion, RORVersions[DefaultVersion])
-var RORDownloadURL = fmt.Sprintf("https://github.com/ror-community/ror-data/blob/main/%s", RORFilename)
 
 var RORTypes = []string{"archive", "company", "education", "facility", "funder", "government", "healthcare", "nonprofit", "other"}
 var Extensions = []string{".parquet", ".yaml", ".json", ".jsonl", ".csv"}
@@ -169,7 +161,8 @@ func Get(str string) (ROR, error) {
 	if type_ == "ROR" {
 		url_ = "https://api.ror.org/v2/organizations/" + id
 	} else {
-		url_ = "https://api.ror.org/v2/organizations?query=" + url.QueryEscape(id)
+		// the quotes are for an exact match
+		url_ = "https://api.ror.org/v2/organizations?query=" + url.QueryEscape(`"`+externalID(id, type_)+`"`)
 	}
 
 	client := &http.Client{
@@ -179,10 +172,13 @@ func Get(str string) (ROR, error) {
 	if err != nil {
 		return ror, err
 	}
+	defer func() { _ = resp.Body.Close() }() // only read
+	if resp.StatusCode == http.StatusNotFound {
+		return ror, fmt.Errorf("%s: %w", str, ErrNotFound)
+	}
 	if resp.StatusCode >= 400 {
 		return ror, errors.New(resp.Status)
 	}
-	defer resp.Body.Close()
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
 		return ror, err
@@ -191,8 +187,13 @@ func Get(str string) (ROR, error) {
 		err = json.Unmarshal(body, &ror, jsonutils.External)
 	} else {
 		err = json.Unmarshal(body, &content, jsonutils.External)
-		if content.NumberOfResults == 1 {
-			ror = content.Items[0]
+		// the ID can also be in another field
+		i := slices.IndexFunc(content.Items, func(v ROR) bool { return v.hasExternalID(externalID(id, type_)) })
+		if err == nil && i < 0 {
+			return ror, fmt.Errorf("%s: %w", str, ErrNotFound)
+		}
+		if i >= 0 {
+			ror = content.Items[i]
 		}
 	}
 	if err != nil {
@@ -253,100 +254,6 @@ func MatchOrganization(name string) (ROR, error) {
 		return data, nil
 	}
 	return data, err
-}
-
-// Search searches local ROR metadata for a given ror id,
-// Crossref Funder ID, grid ID, or Wikidata ID.
-func Search(id string) (ROR, error) {
-	var idx int
-	var ror ROR
-
-	pid, type_ := utils.ValidateID(id)
-	if !slices.Contains(commonmeta.OrganizationTypes, type_) {
-		return ror, errors.New("not a supported organization id")
-	}
-
-	list, err := LoadBuiltin()
-	if err != nil {
-		return ror, err
-	}
-	if type_ == "ISNI" {
-		// ROR expects ISNI IDs to be in the form of 0000 0002 1234 5678
-		pid = utils.SplitString(pid, 4, " ")
-		pid = strings.ReplaceAll(pid, "-", " ")
-	}
-	if type_ == "ROR" {
-		idx = slices.IndexFunc(list, func(d ROR) bool { return d.ID == utils.NormalizeROR(pid) })
-	} else {
-		idx = slices.IndexFunc(list, func(d ROR) bool {
-			for _, e := range d.ExternalIDs {
-				for _, all := range e.All {
-					if all == pid {
-						return true
-					}
-				}
-			}
-			return false
-		})
-	}
-	if idx == -1 {
-		return ror, errors.New("no organization found")
-	}
-
-	ror = list[idx]
-	return ror, err
-}
-
-// Basename returns the basename of the ROR data dump file for a given version.
-func Basename(version string) string {
-	date := RORVersions[version]
-	if date == "" {
-		return ""
-	}
-	basename := fmt.Sprintf("%s-%s-ror-data", version, date)
-	return basename
-}
-
-// FetchAll fetches the ROR Data dump from Zenodo.
-func FetchAll(version string) ([]ROR, error) {
-	var input, output []byte
-	var list []ROR
-	var err error
-
-	// constuct the URL for the ROR data dump
-	basename := Basename(version)
-	if basename == "" {
-		return nil, fmt.Errorf("invalid version: %s", version)
-	}
-	zenodoID := RORZenodoIDs[version]
-	zipname := fmt.Sprintf("%s.zip", basename)
-	jsonname := fmt.Sprintf("%s_schema_v2.json", basename)
-	url := fmt.Sprintf("https://zenodo.org/records/%s/files/%s?download=1", zenodoID, zipname)
-
-	// download the ROR data zip file
-	input, err = ioutils.DownloadFile(url, true)
-	if err != nil {
-		fmt.Println(err)
-		return nil, fmt.Errorf("error downloading zip file")
-	}
-
-	// unzip the json version 2 in the ROR data zip file
-	output, err = ioutils.UnzipContent(input, jsonname)
-	if err != nil {
-		return nil, fmt.Errorf("error unzipping file: %w", err)
-	}
-
-	// write the unzipped json file to disk
-	err = ioutils.WriteFile(jsonname, output)
-	if err != nil {
-		return nil, fmt.Errorf("error writing json file: %w", err)
-	}
-
-	err = json.Unmarshal(output, &list, jsonutils.External)
-	if err != nil {
-		return nil, fmt.Errorf("error parsing json data: %w", err)
-	}
-	return list, nil
 }
 
 // LoadAll loads the metadata for a list of organizations from a ROR file.
@@ -438,7 +345,7 @@ func LoadAllFromBytes(data []byte, extension string) ([]ROR, error) {
 //
 // The function accepts a ROR ID and/or name and returns both values if possible:
 // - If both ID and name are provided, they are returned unchanged
-// - If only ID is provided, the name is fetched from ROR API
+// - If only ID is provided, the name is looked up, see [Search]
 // - If only name is provided and match=true, attempts to find a matching ROR ID
 func MapROR(id string, name string, assertedBy string, match bool) (string, string, string, error) {
 	// Both ID and name provided, nothing to do
@@ -448,7 +355,7 @@ func MapROR(id string, name string, assertedBy string, match bool) (string, stri
 
 	// Only ID provided, fetch the name
 	if id != "" {
-		ror, err := Fetch(id)
+		ror, err := Search(id)
 		if err != nil {
 			return id, "", assertedBy, err
 		}
@@ -473,58 +380,6 @@ func MapROR(id string, name string, assertedBy string, match bool) (string, stri
 	return id, name, assertedBy, nil
 }
 
-// LoadBuiltin loads the ROR metadata from the embedded ROR catalog in zipped json format.
-func LoadBuiltin() ([]ROR, error) {
-	var list []ROR
-
-	bytes, err := vocabularies.LoadVocabulary("ROR.Organizations")
-	if err != nil {
-		return nil, fmt.Errorf("error loading vocabulary: %w", err)
-	}
-
-	list, err = LoadAllFromBytes(bytes, ".parquet")
-	if err != nil {
-		return nil, fmt.Errorf("error parsing parquet data: %w", err)
-	}
-
-	return list, nil
-}
-
-// LoadJSON loads a local ROR json file with the specified version.
-// If the file does not exist or is smaller than 50 MB, it will be downloaded from Zenodo.
-func LoadJSON(version string) ([]ROR, error) {
-	var bytes []byte
-	var list []ROR
-
-	date := RORVersions[version]
-	if date == "" {
-		return nil, fmt.Errorf("invalid version: %s", version)
-	}
-	filename := fmt.Sprintf("%s-%s-ror-data_schema_v2.json", version, date)
-
-	// check that local ROR data json exists and is large enough
-	info, err := os.Stat(filename)
-	if err == nil && (info.Size()/1048576) > 50 {
-		// read json ZIP file
-		bytes, err = ioutils.ReadFile(filename)
-		if err != nil {
-			return nil, fmt.Errorf("error reading json file: %w", err)
-		}
-	} else {
-		bytes, err = ioutils.DownloadFile(RORDownloadURL, true)
-		if err != nil {
-			return nil, fmt.Errorf("error downloading json file")
-		}
-	}
-
-	err = json.Unmarshal(bytes, &list, jsonutils.External)
-	if err != nil {
-		return nil, fmt.Errorf("error parsing json data: %w", err)
-	}
-
-	return list, nil
-}
-
 // GetDisplayName returns the display name of the organization
 func GetDisplayName(ror ROR) string {
 	for _, name := range ror.Names {
@@ -535,37 +390,27 @@ func GetDisplayName(ror ROR) string {
 	return ""
 }
 
-// ExtractAll extracts ROR metadata from a JSON file in commonmeta format.
+// ExtractAll extracts the ROR metadata for all affiliations with a ROR ID.
 func ExtractAll(content []commonmeta.Data) ([]byte, error) {
-	var extracted []ROR
-	var ids []string
-
-	// Load the ROR metadata from the embedded ZIP file with all ROR records
-	list, err := LoadBuiltin()
-	if err != nil {
-		return nil, err
-	}
-
-	// Extract ROR IDs from the content
+	extracted := []ROR{}
+	seen := map[string]bool{}
 	for _, v := range content {
-		if len(v.Contributors) > 0 {
-			for _, c := range v.Contributors {
-				if len(c.Affiliations()) > 0 {
-					for _, a := range c.Affiliations() {
-						if a.Identifier != "" && !slices.Contains(ids, a.Identifier) {
-							id, _ := utils.ValidateROR(a.Identifier)
-							idx := slices.IndexFunc(list, func(d ROR) bool { return d.ID == id })
-							if idx != -1 {
-								ids = append(ids, a.Identifier)
-								extracted = append(extracted, list[idx])
-							}
-						}
-					}
+		for _, c := range v.Contributors {
+			for _, a := range c.Affiliations() {
+				id := utils.NormalizeROR(a.Identifier)
+				if id == "" || seen[id] {
+					continue
 				}
+				seen[id] = true
+				org, err := Search(id)
+				if errors.Is(err, ErrNotFound) {
+					continue
+				} else if err != nil {
+					return nil, fmt.Errorf("extracting %s: %w", id, err)
+				}
+				extracted = append(extracted, org)
 			}
 		}
 	}
-
-	output, err := json.Marshal(extracted)
-	return output, err
+	return json.Marshal(extracted)
 }

@@ -39,15 +39,16 @@ var installCmd = &cobra.Command{
 			}
 			fileName = spdx.SPDXFilename
 		case "ror":
-			if dataVersion == "" {
-				dataVersion = ror.DefaultVersion
-			}
-			_, err = ror.FetchAll(dataVersion)
+			release, err := ror.FindRelease(dataVersion)
 			if err != nil {
 				cmd.Println(err)
 				return
 			}
-			fileName = ror.ArchivedFilename
+			fileName, err = ror.Save(release)
+			if err != nil {
+				cmd.Println(err)
+				return
+			}
 		default:
 			cmd.Println("Unsupported vocabulary. Supported vocabularies are: spdx, ror")
 			return

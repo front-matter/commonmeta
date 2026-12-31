@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"net/url"
 	"path/filepath"
@@ -205,8 +206,11 @@ func Convert(data commonmeta.Data, fromHost string) (Inveniordm, error) {
 			id, identifierType := utils.ValidateID(v.FunderID)
 			// convert Open Funder Registry DOI to ROR
 			if identifierType == "Crossref Funder ID" {
-				r, _ := ror.Fetch(v.FunderID)
-				id = r.ID
+				r, err := ror.Search(v.FunderID)
+				if err != nil && !errors.Is(err, ror.ErrNotFound) {
+					log.Println("error looking up funder", err)
+				}
+				id = r.ID // empty if not found, the name is still written
 			}
 			if id != "" {
 				id, _ = utils.ValidateROR(id)

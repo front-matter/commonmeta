@@ -5,18 +5,15 @@ import (
 	"fmt"
 )
 
-//go:embed *.json *.parquet
+//go:embed *.json
 var Files embed.FS
 
-var RORFile = "ror_v1.71.parquet"
 var SPDXFile = "licenses.json"
 
 func LoadVocabulary(name string) ([]byte, error) {
 	var output []byte
 
 	switch name {
-	case "ROR.Organizations":
-		output, _ = Files.ReadFile(RORFile)
 	case "SPDX.Licenses":
 		output, _ = Files.ReadFile(SPDXFile)
 	default:

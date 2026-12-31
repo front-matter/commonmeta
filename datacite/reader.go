@@ -19,6 +19,7 @@ import (
 	"github.com/front-matter/commonmeta/commonmeta"
 	"github.com/front-matter/commonmeta/dateutils"
 	"github.com/front-matter/commonmeta/doiutils"
+	"github.com/front-matter/commonmeta/ioutils"
 	"github.com/front-matter/commonmeta/jsonutils"
 	"github.com/front-matter/commonmeta/ror"
 
@@ -613,11 +614,16 @@ func Read(content Content, match bool) (commonmeta.Data, error) {
 			funderName = v.FunderName
 		} else if v.FunderIdentifierType == "Crossref Funder ID" || v.FunderIdentifierType == "Wikidata" || v.FunderIdentifierType == "ISNI" {
 			r, err := ror.Search(v.FunderIdentifier)
-			if err != nil {
-				fmt.Println("error looking up funder", err)
+			if err == nil {
+				funderIdentifier = r.ID
+				funderName = ror.GetDisplayName(r)
+			} else {
+				if !errors.Is(err, ror.ErrNotFound) && !errors.Is(err, ioutils.ErrNoNetwork) {
+					log.Println("error looking up funder", err)
+				}
+				funderIdentifier = utils.NormalizeOrganizationID(v.FunderIdentifier)
+				funderName = v.FunderName
 			}
-			funderIdentifier = r.ID
-			funderName = ror.GetDisplayName(r)
 		} else {
 			funderIdentifier = utils.NormalizeID(v.FunderIdentifier)
 			funderName = v.FunderName

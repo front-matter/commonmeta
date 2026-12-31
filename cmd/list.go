@@ -138,14 +138,15 @@ var listCmd = &cobra.Command{
 				return
 			}
 			orgdata, err = ror.LoadAll(str)
-		} else if str == "" && dataVersion != "" && from == "ror" {
-			// download the ROR data dump with the specified version
-			orgdata, err = ror.FetchAll(dataVersion)
-			input = ror.Basename(dataVersion)
 		} else if str == "" && from == "ror" {
-			// if no input is provided, use ROR data dump
-			orgdata, err = ror.LoadBuiltin()
-			input = ror.Basename("v1.71")
+			// if no input is provided, download the latest ROR data dump, or the
+			// one with the specified version
+			var release ror.Release
+			release, err = ror.FindRelease(dataVersion)
+			if err == nil {
+				orgdata, err = ror.Download(release)
+				input = release.Name()
+			}
 		} else {
 			fmt.Println("Please provide a valid input format")
 			return
