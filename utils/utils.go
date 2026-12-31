@@ -391,7 +391,7 @@ func ISSNAsURL(issn string) string {
 
 // ValidateISSN validates an ISSN
 func ValidateISSN(issn string) (string, bool) {
-	r := regexp.MustCompile(`^(?:https://portal\.issn\.org/resource/ISSN/)?(\d{4}\-\d{3}(\d|x|X))$`)
+	r := regexp.MustCompile(`^(?:https?://(?:portal\.)?issn\.org/resource/ISSN/)?(\d{4}\-\d{3}(\d|x|X))$`)
 	matched := r.FindStringSubmatch(issn)
 	if len(matched) == 0 {
 		return "", false
