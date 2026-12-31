@@ -16,7 +16,7 @@ Commonmeta reads and/or writes these metadata formats:
 | [CrossRef XML](https://www.crossref.org/schema/documentation/unixref1.1/unixref1.1.html) | crossrefxml      | application/vnd.crossref.unixref+xml   | yes | yes |
 | [Crossref](https://api.crossref.org)                                                             | crossref | application/vnd.crossref+json          | yes     | yes     |
 | [DataCite](https://api.datacite.org/)                                                            | datacite | application/vnd.datacite.datacite+json | yes     | yes |
-| [DataCite XML](https://schema.datacite.org/) | datacite_xml | application/vnd.datacite.datacite+xml | planned | yes |
+| [DataCite XML](https://schema.datacite.org/) | datacite_xml | application/vnd.datacite.datacite+xml | yes     | yes |
 | [Schema.org (in JSON-LD)](http://schema.org/)                                                    | schemaorg    | application/vnd.schemaorg.ld+json      | yes   | yes   |
 | [RDF XML](http://www.w3.org/TR/rdf-syntax-grammar/)                                              | rdf       | application/rdf+xml                    | no      | later   |
 | [RDF Turtle](http://www.w3.org/TeamSubmission/turtle/)                                           | turtle        | text/turtle                            | no      | later   |
@@ -32,7 +32,6 @@ Commonmeta reads and/or writes these metadata formats:
 | [OpenAlex](https://www.openalex.org/)                                                           | openalex     |    | yes | yes    |
 
 _commonmeta_: the Commonmeta format is the native format for the library and used internally.
-_Planned_: we plan to implement this format for the v1.0 public release.
 _Later_: we plan to implement this format in a later release.
 
 ## Installation

@@ -19,6 +19,7 @@ import (
 	"github.com/front-matter/commonmeta/crossrefxml"
 	"github.com/front-matter/commonmeta/csl"
 	"github.com/front-matter/commonmeta/datacite"
+	"github.com/front-matter/commonmeta/datacitexml"
 	"github.com/front-matter/commonmeta/inveniordm"
 	"github.com/front-matter/commonmeta/ris"
 	"github.com/google/go-cmp/cmp"
@@ -267,8 +268,9 @@ func TestWriteAllYAML(t *testing.T) {
 func TestSharedConversions(t *testing.T) {
 	t.Parallel()
 	loaders := map[string]func(string) (commonmeta.Data, error){
-		"bibtex": bibtex.Load,
-		"ris":    ris.Load,
+		"bibtex":       bibtex.Load,
+		"datacite_xml": datacitexml.Load,
+		"ris":          ris.Load,
 	}
 	fixtures, err := schema.Fixtures()
 	if err != nil {
