@@ -21,6 +21,7 @@ import (
 	"github.com/front-matter/commonmeta/ioutils"
 	"github.com/front-matter/commonmeta/jsonutils"
 	"github.com/front-matter/commonmeta/openalex"
+	"github.com/front-matter/commonmeta/ris"
 	"github.com/front-matter/commonmeta/ror"
 	"github.com/front-matter/commonmeta/schemaorg"
 	"golang.org/x/time/rate"
@@ -176,6 +177,12 @@ var listCmd = &cobra.Command{
 				cmd.PrintErrln("An error occurred:", err)
 				os.Exit(1)
 			}
+		} else if to == "ris" {
+			output, err = ris.WriteAll(data)
+			if err != nil {
+				cmd.PrintErrln("An error occurred:", err)
+				os.Exit(1)
+			}
 		} else if to == "csl" {
 			output, err = csl.WriteAll(data)
 		} else if to == "datacite" {
@@ -200,7 +207,8 @@ var listCmd = &cobra.Command{
 			return
 		}
 
-		if to != "crossrefxml" && to != "citation" && to != "bibtex" && extension == ".json" {
+		isJSON := !slices.Contains([]string{"crossrefxml", "citation", "bibtex", "ris"}, to)
+		if isJSON && extension == ".json" {
 			output, err = jsonutils.Indent(output)
 			if err != nil {
 				cmd.PrintErrln(err)
@@ -220,7 +228,7 @@ var listCmd = &cobra.Command{
 			default:
 				err = ioutils.WriteFile(file, output)
 			}
-		} else if to == "bibtex" {
+		} else if to == "bibtex" || to == "ris" {
 			fmt.Print(string(output))
 		} else {
 			fmt.Printf("%s\n", output)
