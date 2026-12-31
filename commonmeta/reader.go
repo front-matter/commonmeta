@@ -18,7 +18,7 @@ func NewReader(r io.Reader) *Reader {
 	}
 }
 
-const Version = "v0.35.2"
+const Version = "v0.36.0"
 
 // ContributorRoles list of contributor roles defined in the commonmeta schema.
 var ContributorRoles = enum("contributor_role")
