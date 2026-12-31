@@ -3,15 +3,8 @@ package commonmeta
 
 import (
 	"bufio"
-	"bytes"
-	"encoding/json/jsontext"
-	"encoding/json/v2"
 	"errors"
-	"fmt"
-	"github.com/front-matter/commonmeta/jsonutils"
 	"io"
-	"os"
-	"path"
 )
 
 type Reader struct {
@@ -811,43 +804,11 @@ func Load(filename string) (Data, error) {
 // LoadAll loads a list of works from a JSON file. Persons, organizations and
 // containers, which can be in the same list, are left out.
 func LoadAll(filename string) ([]Data, error) {
-	extension := path.Ext(filename)
-	if extension != ".json" {
-		return nil, errors.New("invalid file extension")
-	}
-	b, err := os.ReadFile(filename)
+	entities, err := LoadEntities(filename)
 	if err != nil {
-		return nil, fmt.Errorf("reading commonmeta file: %w", err)
+		return nil, err
 	}
-
-	items := []jsontext.Value{b}
-	if trimmed := bytes.TrimSpace(b); len(trimmed) > 0 && trimmed[0] == '[' {
-		if err := json.Unmarshal(b, &items, jsonutils.External); err != nil {
-			return nil, fmt.Errorf("parsing commonmeta: %w", err)
-		}
-	}
-	var data []Data
-	for i, item := range items {
-		var fields map[string]jsontext.Value
-		if err := json.Unmarshal(item, &fields, jsonutils.External); err != nil {
-			return nil, fmt.Errorf("parsing commonmeta item %d: %w", i, err)
-		}
-		for _, name := range []string{"titles", "descriptions", "date", "contentHTML", "fundingReferences"} {
-			if _, ok := fields[name]; ok {
-				return nil, fmt.Errorf("item %d has field %q: %w", i, name, ErrLegacySchema)
-			}
-		}
-		// only works have both an id and a type
-		if fields["id"] == nil || fields["type"] == nil {
-			continue
-		}
-		var work Data
-		if err := json.Unmarshal(item, &work, json.RejectUnknownMembers(true)); err != nil {
-			return nil, fmt.Errorf("parsing commonmeta item %d: %w", i, err)
-		}
-		data = append(data, work)
-	}
-	return data, nil
+	return Works(entities), nil
 }
 
 // Read reads commonmeta metadata.

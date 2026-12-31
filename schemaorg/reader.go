@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"os"
 	"path"
@@ -65,16 +66,49 @@ type Schemaorg struct {
 // Identifier can be string or []string.
 type Content struct {
 	Schemaorg
-	Author      jsontext.Value `json:"author,omitempty"`
-	Citation    jsontext.Value `json:"citation,omitempty"`
-	Creator     jsontext.Value `json:"creator,omitempty"`
-	Contributor jsontext.Value `json:"contributor,omitempty"`
-	Editor      jsontext.Value `json:"editor,omitempty"`
-	Identifier  jsontext.Value `json:"identifier,omitempty"`
-	Image       jsontext.Value `json:"image,omitempty"`
-	IsPartOf    jsontext.Value `json:"isPartOf,omitempty"`
-	Keywords    jsontext.Value `json:"keywords,omitempty"`
-	Version     interface{}    `json:"version,omitempty"`
+	Author       jsontext.Value `json:"author,omitempty"`
+	Citation     jsontext.Value `json:"citation,omitempty"`
+	Creator      jsontext.Value `json:"creator,omitempty"`
+	Contributor  jsontext.Value `json:"contributor,omitempty"`
+	Distribution mediaObjects   `json:"distribution,omitempty"`
+	Editor       jsontext.Value `json:"editor,omitempty"`
+	Encoding     mediaObjects   `json:"encoding,omitempty"`
+	Identifier   jsontext.Value `json:"identifier,omitempty"`
+	Image        jsontext.Value `json:"image,omitempty"`
+	InLanguage   language       `json:"inLanguage,omitempty"`
+	IsPartOf     jsontext.Value `json:"isPartOf,omitempty"`
+	Keywords     jsontext.Value `json:"keywords,omitempty"`
+	Version      interface{}    `json:"version,omitempty"`
+}
+
+// mediaObjects are files, given as a list or as a single MediaObject.
+type mediaObjects []MediaObject
+
+// UnmarshalJSON implements json.Unmarshaler.
+func (m *mediaObjects) UnmarshalJSON(b []byte) error {
+	*m = decodeList[MediaObject](b)
+	return nil
+}
+
+// language is a language code, given as text or as Language object with the
+// code as alternateName.
+type language string
+
+// UnmarshalJSON implements json.Unmarshaler.
+func (l *language) UnmarshalJSON(b []byte) error {
+	var code string
+	if err := json.Unmarshal(b, &code, jsonutils.External); err == nil {
+		*l = language(code)
+		return nil
+	}
+	for _, v := range decodeList[struct {
+		AlternateName string `json:"alternateName"`
+		Name          string `json:"name"`
+	}](b) {
+		*l = language(cmp.Or(v.AlternateName, utils.GetLanguage(v.Name, "iso639-1")))
+		return nil
+	}
+	return nil
 }
 
 // Citation represents a citation or reference to another creative work, such as another publication, web page, scholarly article, etc.
@@ -333,7 +367,7 @@ func Get(url string) (Content, error) {
 
 	// 	Find language
 	if content.InLanguage == "" {
-		content.InLanguage = doc.FindMatcher(goquery.Single("html")).AttrOr("lang", "")
+		content.InLanguage = language(doc.FindMatcher(goquery.Single("html")).AttrOr("lang", ""))
 	}
 
 	// 	Find license
@@ -378,6 +412,28 @@ func Load(filename string, match bool) (commonmeta.Data, error) {
 	data, err = Read(content)
 	if err != nil {
 		return data, err
+	}
+	return data, nil
+}
+
+// LoadAll loads the metadata for a list of works from a JSON file.
+func LoadAll(filename string) ([]commonmeta.Data, error) {
+	if path.Ext(filename) != ".json" {
+		return nil, errors.New("invalid file extension")
+	}
+	b, err := os.ReadFile(filename)
+	if err != nil {
+		return nil, fmt.Errorf("reading schemaorg file: %w", err)
+	}
+	var list []Content
+	if err := json.Unmarshal(b, &list, jsonutils.External); err != nil {
+		return nil, fmt.Errorf("parsing schemaorg: %w", err)
+	}
+	data := make([]commonmeta.Data, len(list))
+	for i, content := range list {
+		if data[i], err = Read(content); err != nil {
+			return nil, fmt.Errorf("reading schemaorg item %d: %w", i, err)
+		}
 	}
 	return data, nil
 }
@@ -444,8 +500,8 @@ func Read(content Content) (commonmeta.Data, error) {
 	err := json.Unmarshal(content.Author, &contributor, jsonutils.External)
 	if err != nil {
 		err = json.Unmarshal(content.Author, &contributors, jsonutils.Partial)
-		if err != nil {
-			fmt.Println(err)
+		if err != nil && len(content.Author) > 0 {
+			log.Println("reading schemaorg:", err)
 		}
 	}
 	if len(contributors) == 0 {
@@ -482,8 +538,8 @@ func Read(content Content) (commonmeta.Data, error) {
 	err = json.Unmarshal(content.Identifier, &identifier, jsonutils.External)
 	if err != nil {
 		err = json.Unmarshal(content.Identifier, &identifiers, jsonutils.Partial)
-		if err != nil {
-			fmt.Println(err)
+		if err != nil && len(content.Identifier) > 0 {
+			log.Println("reading schemaorg:", err)
 		}
 	}
 	if identifier != "" {
@@ -524,7 +580,7 @@ func Read(content Content) (commonmeta.Data, error) {
 		})
 	}
 
-	data.Language = content.InLanguage
+	data.Language = string(content.InLanguage)
 
 	if content.License != "" {
 		licenseURL, ok := utils.NormalizeCCUrl(content.License)

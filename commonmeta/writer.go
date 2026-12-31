@@ -3,7 +3,6 @@ package commonmeta
 import (
 	"bufio"
 	"bytes"
-	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
@@ -12,7 +11,6 @@ import (
 
 	"github.com/front-matter/commonmeta/schemautils"
 	"github.com/front-matter/commonmeta/utils"
-	"sigs.k8s.io/yaml"
 )
 
 type Writer struct {
@@ -42,41 +40,13 @@ func Write(data Data) ([]byte, error) {
 // WriteAll writes commonmeta metadata in slice format into different serialization formats.
 func WriteAll(list []Data, extension string) ([]byte, error) {
 	var output []byte
-	var err error
 	works := make([]Data, len(list))
 	for i, v := range list {
 		works[i] = Normalize(v)
 	}
 	switch extension {
-	case ".yaml":
-		output, err = json.Marshal(works)
-		if err != nil {
-			return nil, fmt.Errorf("writing commonmeta: %w", err)
-		}
-		// convert from JSON to use the field names of the schema
-		output, err = yaml.JSONToYAML(output)
-		if err != nil {
-			return nil, fmt.Errorf("writing commonmeta: %w", err)
-		}
-	case ".json":
-		output, err = json.Marshal(works)
-		if err != nil {
-			return nil, fmt.Errorf("writing commonmeta: %w", err)
-		}
-		err = schemautils.JSONSchemaErrors(output)
-		if err != nil {
-			return nil, err
-		}
-	case ".jsonl":
-		buffer := &bytes.Buffer{}
-		encoder := jsontext.NewEncoder(buffer)
-		for _, item := range works {
-			err = json.MarshalEncode(encoder, item)
-			if err != nil {
-				return nil, fmt.Errorf("writing commonmeta: %w", err)
-			}
-		}
-		output = buffer.Bytes()
+	case ".json", ".jsonl", ".yaml":
+		return encodeList(works, extension)
 	case ".sqlite":
 		buffer := &bytes.Buffer{}
 		// Create a TABLE definition for ROR organizations optimized for SQLite
