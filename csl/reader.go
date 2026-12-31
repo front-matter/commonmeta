@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path"
+	"regexp"
 	"strings"
 
 	"github.com/front-matter/commonmeta/commonmeta"
@@ -59,11 +60,12 @@ type CSL struct {
 // Content represents the CSL metadata. The type is more flexible than the CSL type,
 // allowing for different formats of some metadata. Subjects can be a string named keyword,
 // or an array of strings named categories. Date parts can be int or string.
-// Publisher can be string or struct.
+// Publisher can be string or struct. ISSN can be string or an array of strings.
 
 type Content struct {
 	*CSL
 	Publisher jsontext.Value `json:"publisher"`
+	ISSN      jsontext.Value `json:"ISSN"`
 }
 
 // Authors represents the author in the CSL item.
@@ -77,6 +79,9 @@ type Author struct {
 type Publisher struct {
 	Name string `json:"name,omitempty"`
 }
+
+// issnPattern matches an ISSN, which some sources provide without hyphen.
+var issnPattern = regexp.MustCompile(`\b(\d{4})-?(\d{3}[\dxX])\b`)
 
 // source: https://docs.citationstyles.org/en/stable/specification.html?highlight=book#appendix-iii-types
 var CSLToCMMappings = map[string]string{
@@ -198,13 +203,18 @@ func Read(content Content) (commonmeta.Data, error) {
 		data.ID = content.URL
 	}
 	data.Type = CSLToCMMappings[content.Type]
+	// JaLC doesn't provide the type
+	if content.Type == "" && len(content.ISSN) > 0 {
+		data.Type = "JournalArticle"
+	}
 	if data.Type == "" {
 		data.Type = "Other"
 	}
 
 	var identifier, identifierType string
-	if len(content.ISSN) >= 9 {
-		identifier = content.ISSN[:9] // remove extra info, e.g. (Electronic)
+	// the first ISSN, without extra info, e.g. (Electronic)
+	if issn := issnPattern.FindSubmatch(content.ISSN); issn != nil {
+		identifier = string(issn[1]) + "-" + strings.ToUpper(string(issn[2]))
 		identifierType = "ISSN"
 		data.Relations = append(data.Relations, commonmeta.Relation{
 			ID:   utils.ISSNAsURL(identifier),
@@ -214,7 +224,7 @@ func Read(content Content) (commonmeta.Data, error) {
 
 	var firstPage, lastPage string
 	if content.Page != "" {
-		pages := strings.Split(content.Page, "-")
+		pages := strings.Split(strings.ReplaceAll(content.Page, "–", "-"), "-")
 		firstPage = pages[0]
 		if len(pages) > 1 && pages[1] > firstPage {
 			lastPage = pages[1]
