@@ -47,9 +47,10 @@ Commonmeta is a single Go binary, available for download from the [releases page
 To install commonmeta on macOS using [Homebrew](https://brew.sh/), run:
 
 ```bash
-brew tap front-matter/commonmeta
-brew install commonmeta
+brew install --cask front-matter/commonmeta/commonmeta
 ```
+
+The binaries are not signed, so the cask removes macOS's quarantine flag from the installed binary. Users of the earlier formula (v0.35.2 and earlier) should run `brew uninstall commonmeta` first.
 
 ### Go
 
