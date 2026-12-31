@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	schema "codeberg.org/front-matter/commonmeta-schema"
+	"github.com/front-matter/commonmeta/bibtex"
 	"github.com/front-matter/commonmeta/commonmeta"
 	"github.com/front-matter/commonmeta/crossref"
 	"github.com/front-matter/commonmeta/crossrefxml"
@@ -257,6 +258,62 @@ func TestWriteAllYAML(t *testing.T) {
 	}
 	if len(got) != 1 || got[0]["date_published"] != "2024" {
 		t.Errorf("unexpected YAML: %s", b)
+	}
+}
+
+// TestSharedConversions compares the full output of converting the shared
+// fixtures.
+func TestSharedConversions(t *testing.T) {
+	t.Parallel()
+	loaders := map[string]func(string) (commonmeta.Data, error){
+		"bibtex": bibtex.Load,
+	}
+	fixtures, err := schema.Fixtures()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for dir, load := range loaders {
+		names, err := fs.Glob(fixtures, dir+"_commonmeta/*.json")
+		if err != nil || len(names) == 0 {
+			t.Fatalf("no fixtures for %s: %v", dir, err)
+		}
+		for _, name := range names {
+			t.Run(name, func(t *testing.T) {
+				t.Parallel()
+				input, err := fs.Glob(fixtures, dir+"/"+strings.TrimSuffix(path.Base(name), ".json")+".*")
+				if err != nil || len(input) != 1 {
+					t.Fatalf("want one input, got %v: %v", input, err)
+				}
+				data, err := load(writeFixture(t, input[0]))
+				if err != nil {
+					t.Fatal(err)
+				}
+				got, err := commonmeta.Write(data)
+				if err != nil {
+					t.Fatal(err)
+				}
+				want, err := schema.Fixture(name)
+				if err != nil {
+					t.Fatal(err)
+				}
+				expected := generic(t, want)
+				work := expected[0].(map[string]any)
+				work["title"] = strings.Join(strings.Fields(work["title"].(string)), " ") // has line breaks
+				if v, ok := work["subjects"].([]any); ok && len(v) == 0 {
+					delete(work, "subjects") // empty lists are not written
+				}
+				if license, ok := work["license"].(map[string]any); ok {
+					delete(license, "title") // not set by the readers
+				}
+				// the ID isn't repeated in the identifiers
+				if ids, ok := work["identifiers"].([]any); ok && len(ids) == 1 && ids[0].(map[string]any)["identifier"] == work["id"] {
+					delete(work, "identifiers")
+				}
+				if diff := cmp.Diff(expected, generic(t, got)); diff != "" {
+					t.Errorf("mismatch (-want +got):\n%s", diff)
+				}
+			})
+		}
 	}
 }
 
