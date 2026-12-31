@@ -60,6 +60,10 @@ To install commonmeta using Go, run:
 go install github.com/front-matter/commonmeta@latest
 ```
 
+### Other implementations
+
+The Rust, Python and Ruby implementations install a command with the same name. If you use more than one, the first one in your `PATH` runs; `type -a commonmeta` lists them all.
+
 ## Local database
 
 The `import` command stores metadata from Crossref, DataCite, ROR and ORCID in a local SQLite database, in the same format as [commonmeta-rs](https://github.com/front-matter/commonmeta-rs). The `convert` command looks there first, and `--no-network` uses only the database:
@@ -89,7 +93,7 @@ commonmeta import --from datacite --containers
 commonmeta import --from crossref --containers
 ```
 
-The location of the database is set with the `COMMONMETA_DB` environment variable. The commands `stats`, `settings`, `validate` and `export` also work with the database.
+The location of the database is set with the `COMMONMETA_DB` environment variable. By default, commonmeta-rs uses the same file, so set a different location to keep the databases separate. The commands `stats`, `settings`, `validate` and `export` also work with the database.
 
 ## Meta
 
