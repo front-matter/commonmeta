@@ -20,6 +20,7 @@ import (
 	"github.com/front-matter/commonmeta/csl"
 	"github.com/front-matter/commonmeta/datacite"
 	"github.com/front-matter/commonmeta/inveniordm"
+	"github.com/front-matter/commonmeta/ris"
 	"github.com/google/go-cmp/cmp"
 	"sigs.k8s.io/yaml"
 )
@@ -267,6 +268,7 @@ func TestSharedConversions(t *testing.T) {
 	t.Parallel()
 	loaders := map[string]func(string) (commonmeta.Data, error){
 		"bibtex": bibtex.Load,
+		"ris":    ris.Load,
 	}
 	fixtures, err := schema.Fixtures()
 	if err != nil {
