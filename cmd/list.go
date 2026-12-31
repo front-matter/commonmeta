@@ -183,6 +183,12 @@ var listCmd = &cobra.Command{
 				cmd.PrintErrln("An error occurred:", err)
 				os.Exit(1)
 			}
+		} else if to == "openalex" {
+			output, err = openalex.WriteAll(data)
+			if err != nil {
+				cmd.PrintErrln("An error occurred:", err)
+				os.Exit(1)
+			}
 		} else if to == "csl" {
 			output, err = csl.WriteAll(data)
 		} else if to == "datacite" {

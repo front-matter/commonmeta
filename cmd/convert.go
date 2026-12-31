@@ -174,6 +174,12 @@ commonmeta convert 10.5555/12345678 -f crossref -t citation --style vancouver --
 				cmd.PrintErrln("An error occurred:", err)
 				os.Exit(1)
 			}
+		} else if to == "openalex" {
+			output, err = openalex.Write(data)
+			if err != nil {
+				cmd.PrintErrln("An error occurred:", err)
+				os.Exit(1)
+			}
 		} else if to == "csl" {
 			output, err = csl.Write(data)
 		} else if to == "datacite" {
