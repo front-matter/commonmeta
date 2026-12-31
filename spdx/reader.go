@@ -8,7 +8,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/front-matter/commonmeta/fileutils"
+	"github.com/front-matter/commonmeta/ioutils"
 	"github.com/front-matter/commonmeta/jsonutils"
 	"github.com/front-matter/commonmeta/vocabularies"
 )
@@ -45,14 +45,14 @@ func FetchAll() ([]License, error) {
 	var err error
 
 	// download the SPDX license file
-	output, err = fileutils.DownloadFile(SPDXDownloadURL, false)
+	output, err = ioutils.DownloadFile(SPDXDownloadURL, false)
 	if err != nil {
 		fmt.Println(err)
 		return list, fmt.Errorf("error downloading SPDX file")
 	}
 
 	// write the json file to disk
-	err = fileutils.WriteFile(SPDXFilename, output)
+	err = ioutils.WriteFile(SPDXFilename, output)
 	if err != nil {
 		return list, fmt.Errorf("error writing json file: %w", err)
 	}
@@ -91,12 +91,12 @@ func LoadJSON(version string) ([]SPDX, error) {
 	info, err := os.Stat(SPDXFilename)
 	if err == nil && (info.Size()/1024) > 50 {
 		// read json file
-		bytes, err = fileutils.ReadFile(SPDXFilename)
+		bytes, err = ioutils.ReadFile(SPDXFilename)
 		if err != nil {
 			return nil, fmt.Errorf("error reading json file: %w", err)
 		}
 	} else {
-		bytes, err = fileutils.DownloadFile(SPDXDownloadURL, false)
+		bytes, err = ioutils.DownloadFile(SPDXDownloadURL, false)
 		if err != nil {
 			return nil, fmt.Errorf("error downloading json file")
 		}

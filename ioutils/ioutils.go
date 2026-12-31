@@ -1,5 +1,5 @@
-// Package fileutils provides utility functions for commonmeta.
-package fileutils
+// Package ioutils provides functions to read, write, download and (de)compress files.
+package ioutils
 
 import (
 	"archive/zip"

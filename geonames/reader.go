@@ -11,7 +11,7 @@ import (
 	"time"
 
 	rtcache "github.com/ArthurHlt/go-roundtripper-cache"
-	"github.com/front-matter/commonmeta/fileutils"
+	"github.com/front-matter/commonmeta/ioutils"
 )
 
 // Countr represents Geonames Country Info
@@ -70,7 +70,7 @@ const (
 // LoadGeonamesCountries loads countries from geonamesnames
 func LoadGeonamesCountries() (map[string]Country, error) {
 	url := geonamesURL + countryInfoURL
-	bytes, err := fileutils.DownloadFile(url, false)
+	bytes, err := ioutils.DownloadFile(url, false)
 	if err != nil {
 		return nil, fmt.Errorf("error downloading country info: %w", err)
 	}

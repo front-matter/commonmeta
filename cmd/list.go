@@ -17,8 +17,8 @@ import (
 	"github.com/front-matter/commonmeta/crossrefxml"
 	"github.com/front-matter/commonmeta/csl"
 	"github.com/front-matter/commonmeta/datacite"
-	"github.com/front-matter/commonmeta/fileutils"
 	"github.com/front-matter/commonmeta/inveniordm"
+	"github.com/front-matter/commonmeta/ioutils"
 	"github.com/front-matter/commonmeta/jsonutils"
 	"github.com/front-matter/commonmeta/openalex"
 	"github.com/front-matter/commonmeta/ror"
@@ -94,7 +94,7 @@ var listCmd = &cobra.Command{
 
 		// extract the file extension and check if output file should be compressed
 		// if the file name is empty, set it to the default value
-		file, extension, compress := fileutils.GetExtension(file, ".json")
+		file, extension, compress := ioutils.GetExtension(file, ".json")
 
 		if input != "" && !strings.HasPrefix(input, "--") {
 			_, err = os.Stat(input)
@@ -214,11 +214,11 @@ var listCmd = &cobra.Command{
 			}
 			switch compress {
 			case "gz":
-				err = fileutils.WriteGZFile(file, output)
+				err = ioutils.WriteGZFile(file, output)
 			case "zip":
-				err = fileutils.WriteZIPFile(file, output)
+				err = ioutils.WriteZIPFile(file, output)
 			default:
-				err = fileutils.WriteFile(file, output)
+				err = ioutils.WriteFile(file, output)
 			}
 		} else if to == "bibtex" {
 			fmt.Print(string(output))
@@ -234,7 +234,7 @@ var listCmd = &cobra.Command{
 			}
 			today := time.Now().UTC()
 			roroutput = append([]byte("# file generated from "+from+" query on "+today.Format("2006-01-02")+".\n\n"), roroutput...)
-			err = fileutils.WriteFile(file, roroutput)
+			err = ioutils.WriteFile(file, roroutput)
 			if err != nil {
 				cmd.PrintErr(err)
 			}

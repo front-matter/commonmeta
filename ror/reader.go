@@ -16,7 +16,7 @@ import (
 	"time"
 
 	"github.com/front-matter/commonmeta/commonmeta"
-	"github.com/front-matter/commonmeta/fileutils"
+	"github.com/front-matter/commonmeta/ioutils"
 	"github.com/front-matter/commonmeta/jsonutils"
 	"github.com/front-matter/commonmeta/utils"
 	"github.com/front-matter/commonmeta/vocabularies"
@@ -324,20 +324,20 @@ func FetchAll(version string) ([]ROR, error) {
 	url := fmt.Sprintf("https://zenodo.org/records/%s/files/%s?download=1", zenodoID, zipname)
 
 	// download the ROR data zip file
-	input, err = fileutils.DownloadFile(url, true)
+	input, err = ioutils.DownloadFile(url, true)
 	if err != nil {
 		fmt.Println(err)
 		return nil, fmt.Errorf("error downloading zip file")
 	}
 
 	// unzip the json version 2 in the ROR data zip file
-	output, err = fileutils.UnzipContent(input, jsonname)
+	output, err = ioutils.UnzipContent(input, jsonname)
 	if err != nil {
 		return nil, fmt.Errorf("error unzipping file: %w", err)
 	}
 
 	// write the unzipped json file to disk
-	err = fileutils.WriteFile(jsonname, output)
+	err = ioutils.WriteFile(jsonname, output)
 	if err != nil {
 		return nil, fmt.Errorf("error writing json file: %w", err)
 	}
@@ -355,21 +355,21 @@ func LoadAll(filename string) ([]ROR, error) {
 	var output []byte
 	var err error
 
-	filename, extension, compress := fileutils.GetExtension(filename, ".json")
+	filename, extension, compress := ioutils.GetExtension(filename, ".json")
 
 	switch compress {
 	case "gz":
-		output, err = fileutils.ReadGZFile(filename + ".gz")
+		output, err = ioutils.ReadGZFile(filename + ".gz")
 		if err != nil {
 			return list, errors.New("error reading gz file")
 		}
 	case "zip":
-		output, err = fileutils.ReadZIPFile(filename+".zip", path.Base(filename))
+		output, err = ioutils.ReadZIPFile(filename+".zip", path.Base(filename))
 		if err != nil {
 			return list, errors.New("error reading zip file")
 		}
 	default:
-		output, err = fileutils.ReadFile(filename)
+		output, err = ioutils.ReadFile(filename)
 		if err != nil {
 			return list, errors.New("error reading file")
 		}
@@ -505,12 +505,12 @@ func LoadJSON(version string) ([]ROR, error) {
 	info, err := os.Stat(filename)
 	if err == nil && (info.Size()/1048576) > 50 {
 		// read json ZIP file
-		bytes, err = fileutils.ReadFile(filename)
+		bytes, err = ioutils.ReadFile(filename)
 		if err != nil {
 			return nil, fmt.Errorf("error reading json file: %w", err)
 		}
 	} else {
-		bytes, err = fileutils.DownloadFile(RORDownloadURL, true)
+		bytes, err = ioutils.DownloadFile(RORDownloadURL, true)
 		if err != nil {
 			return nil, fmt.Errorf("error downloading json file")
 		}
