@@ -16,7 +16,6 @@ import (
 	"github.com/front-matter/commonmeta/commonmeta"
 	"github.com/front-matter/commonmeta/dateutils"
 	"github.com/front-matter/commonmeta/doiutils"
-	"github.com/front-matter/commonmeta/roguescholar"
 	"github.com/front-matter/commonmeta/utils"
 	"github.com/google/uuid"
 )
@@ -605,7 +604,7 @@ func WriteAll(list []commonmeta.Data, account Account) ([]byte, error) {
 }
 
 // Upsert updates or creates Crossrefxml metadata.
-func Upsert(record commonmeta.APIResponse, account Account, legacyKey string, data commonmeta.Data) (commonmeta.APIResponse, error) {
+func Upsert(record commonmeta.APIResponse, account Account, data commonmeta.Data) (commonmeta.APIResponse, error) {
 	isCrossref, ok := doiutils.GetDOIRA(data.ID)
 	if !ok {
 		return record, errors.New("DOI is not a valid DOI")
@@ -684,20 +683,11 @@ func Upsert(record commonmeta.APIResponse, account Account, legacyKey string, da
 	}
 	record.Status = "submitted"
 
-	// update rogue-scholar legacy record if legacy key is provided
-	if doiutils.IsRogueScholarDOI(data.ID, "crossref") && legacyKey != "" {
-		record, err = roguescholar.UpdateLegacyRecord(record, legacyKey, "doi")
-		if err != nil {
-			return record, err
-		}
-		record.Status = "submitted_and_updated_legacy"
-	}
-
 	return record, nil
 }
 
 // UpsertAll updates or creates a list of Crossrefxml metadata.
-func UpsertAll(list []commonmeta.Data, account Account, legacyKey string) ([]commonmeta.APIResponse, error) {
+func UpsertAll(list []commonmeta.Data, account Account) ([]commonmeta.APIResponse, error) {
 	var records []commonmeta.APIResponse
 	for _, data := range list {
 		isCrossref, ok := doiutils.GetDOIRA(data.ID)
@@ -785,16 +775,8 @@ func UpsertAll(list []commonmeta.Data, account Account, legacyKey string) ([]com
 		return records, errors.New(response.Body.P)
 	}
 
-	// update rogue-scholar legacy record with doi if legacy key is provided
 	for i := range records {
 		records[i].Status = "submitted"
-		if doiutils.IsRogueScholarDOI(records[i].DOI, "crossref") && legacyKey != "" {
-			records[i], err = roguescholar.UpdateLegacyRecord(records[i], legacyKey, "doi")
-			if err != nil {
-				return records, err
-			}
-			records[i].Status = "submitted_and_updated_legacy"
-		}
 	}
 	return records, nil
 }

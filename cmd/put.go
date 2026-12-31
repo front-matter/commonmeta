@@ -48,7 +48,6 @@ commonmeta put 10.5555/12345678 -f crossref -t inveniordm -h rogue-scholar.org -
 		host, _ := cmd.Flags().GetString("host")
 		fromHost, _ := cmd.Flags().GetString("from-host")
 		token, _ := cmd.Flags().GetString("token")
-		legacyKey, _ := cmd.Flags().GetString("legacyKey")
 		client_, _ := cmd.Flags().GetString("client")
 		password, _ := cmd.Flags().GetString("password")
 		development, _ := cmd.Flags().GetBool("development")
@@ -137,7 +136,7 @@ commonmeta put 10.5555/12345678 -f crossref -t inveniordm -h rogue-scholar.org -
 				LoginID:     loginID,
 				LoginPasswd: loginPasswd,
 			}
-			record, err = crossrefxml.Upsert(record, account, legacyKey, data)
+			record, err = crossrefxml.Upsert(record, account, data)
 		case "datacite":
 			account := datacite.Account{
 				Client:      client_,
@@ -152,7 +151,7 @@ commonmeta put 10.5555/12345678 -f crossref -t inveniordm -h rogue-scholar.org -
 			}
 			rl := rate.NewLimiter(rate.Every(10*time.Second), 100) // 100 request every 10 seconds
 			client := inveniordm.NewClient(rl, host)
-			record, err = inveniordm.Upsert(record, fromHost, token, legacyKey, data, client)
+			record, err = inveniordm.Upsert(record, fromHost, token, data, client)
 			if err != nil {
 				cmd.PrintErr(err)
 			}

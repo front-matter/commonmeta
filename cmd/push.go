@@ -75,7 +75,6 @@ commonmeta push --sample -f crossref -t inveniordm -h rogue-scholar.org --token 
 		to, _ := cmd.Flags().GetString("to")
 		host, _ := cmd.Flags().GetString("host")
 		token, _ := cmd.Flags().GetString("token")
-		legacyKey, _ := cmd.Flags().GetString("legacyKey")
 		password, _ := cmd.Flags().GetString("password")
 		development, _ := cmd.Flags().GetBool("development")
 		match, _ := cmd.Flags().GetBool("match")
@@ -131,7 +130,7 @@ commonmeta push --sample -f crossref -t inveniordm -h rogue-scholar.org --token 
 				LoginID:     loginID,
 				LoginPasswd: loginPasswd,
 			}
-			records, err = crossrefxml.UpsertAll(data, account, legacyKey)
+			records, err = crossrefxml.UpsertAll(data, account)
 		case "datacite":
 			account := datacite.Account{
 				Client:      client_,
@@ -146,7 +145,7 @@ commonmeta push --sample -f crossref -t inveniordm -h rogue-scholar.org --token 
 			}
 			rl := rate.NewLimiter(rate.Every(10*time.Second), 100) // 100 request every 10 seconds
 			client := inveniordm.NewClient(rl, host)
-			records, err = inveniordm.UpsertAll(data, fromHost, token, legacyKey, client)
+			records, err = inveniordm.UpsertAll(data, fromHost, token, client)
 		default:
 			fmt.Println("Please provide a valid service")
 			return

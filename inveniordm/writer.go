@@ -17,7 +17,6 @@ import (
 	"github.com/front-matter/commonmeta/dateutils"
 	"github.com/front-matter/commonmeta/doiutils"
 	"github.com/front-matter/commonmeta/jsonutils"
-	"github.com/front-matter/commonmeta/roguescholar"
 	"github.com/front-matter/commonmeta/ror"
 	"github.com/front-matter/commonmeta/schemautils"
 	"github.com/front-matter/commonmeta/utils"
@@ -411,7 +410,7 @@ func WriteAll(list []commonmeta.Data, fromHost string) ([]byte, error) {
 }
 
 // Upsert updates or creates a record in InvenioRDM.
-func Upsert(record commonmeta.APIResponse, fromHost string, apiKey string, legacyKey string, data commonmeta.Data, client *InvenioRDMClient) (commonmeta.APIResponse, error) {
+func Upsert(record commonmeta.APIResponse, fromHost string, apiKey string, data commonmeta.Data, client *InvenioRDMClient) (commonmeta.APIResponse, error) {
 	if client.Host == "rogue-scholar.org" && !doiutils.IsRogueScholarDOI(data.ID, "") {
 		record.Status = "failed_not_rogue_scholar_doi"
 		return record, nil
@@ -538,19 +537,11 @@ func Upsert(record commonmeta.APIResponse, fromHost string, apiKey string, legac
 	if err != nil {
 		return record, err
 	}
-
-	// update rogue-scholar legacy record with Invenio rid if host is rogue-scholar.org
-	if client.Host == "rogue-scholar.org" && legacyKey != "" {
-		record, err = roguescholar.UpdateLegacyRecord(record, legacyKey, "rid")
-		if err != nil {
-			return record, err
-		}
-	}
 	return record, nil
 }
 
 // UpsertAll updates or creates a list of records in InvenioRDM.
-func UpsertAll(list []commonmeta.Data, fromHost string, apiKey string, legacyKey string, client *InvenioRDMClient) ([]commonmeta.APIResponse, error) {
+func UpsertAll(list []commonmeta.Data, fromHost string, apiKey string, client *InvenioRDMClient) ([]commonmeta.APIResponse, error) {
 	var records []commonmeta.APIResponse
 
 	for _, data := range list {
@@ -561,7 +552,7 @@ func UpsertAll(list []commonmeta.Data, fromHost string, apiKey string, legacyKey
 		} else if client.Host == "rogue-scholar.org" && !doiutils.IsRogueScholarDOI(data.ID, "") {
 			record.Status = "failed_not_rogue_scholar_doi"
 		} else {
-			record, _ = Upsert(record, fromHost, apiKey, legacyKey, data, client)
+			record, _ = Upsert(record, fromHost, apiKey, data, client)
 		}
 
 		records = append(records, record)
