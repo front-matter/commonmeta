@@ -419,13 +419,14 @@ func LoadAllFromBytes(data []byte, extension string) ([]ROR, error) {
 		for {
 			rows := make([]ROR, 1000) // Read in batches
 			n, err := pr.Read(rows)
+			// the last batch is returned together with io.EOF
+			list = append(list, rows[:n]...)
 			if err == io.EOF {
 				break
 			}
 			if err != nil {
 				return list, fmt.Errorf("error reading parquet data: %w", err)
 			}
-			list = append(list, rows[:n]...)
 		}
 	default:
 		return list, errors.New("unsupported file format")
