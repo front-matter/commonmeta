@@ -336,120 +336,118 @@ func FetchAll(number int, page int, member string, type_ string, sample bool, ye
 
 // Get gets the metadata for a single work from the Crossref API
 func Get(pid string) (Content, error) {
-	// the envelope for the JSON response from the Crossref API
-	type Response struct {
-		Status         string  `json:"status"`
-		MessageType    string  `json:"message-type"`
-		MessageVersion string  `json:"message-version"`
-		Message        Content `json:"message"`
-	}
-
-	var response Response
-	doi, ok := doiutils.ValidateDOI(pid)
-	if !ok {
-		return response.Message, errors.New("invalid DOI")
-	}
-	client := &http.Client{
-		Timeout: 10 * time.Second,
-	}
-	url := "https://api.crossref.org/works/" + doi
-	req, err := http.NewRequest(http.MethodGet, url, nil)
-	u := "info@front-matter.io"
-	userAgent := fmt.Sprintf("commonmeta/%s (https://commonmeta.org/; mailto: %s)", commonmeta.Version, u)
-	req.Header.Set("User-Agent", userAgent)
+	var content Content
+	raw, err := GetRaw(pid)
 	if err != nil {
-		log.Fatalln(err)
+		return content, err
 	}
-	resp, err := client.Do(req)
-	if err != nil {
-		return response.Message, err
+	if err := json.Unmarshal(raw, &content, jsonutils.External); err != nil {
+		return content, fmt.Errorf("parsing crossref: %w", err)
 	}
-	if resp.StatusCode >= 400 {
-		return response.Message, errors.New(resp.Status)
-	}
-	defer resp.Body.Close()
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return response.Message, err
-	}
-	err = json.Unmarshal(body, &response, jsonutils.External)
-	if err != nil {
-		fmt.Println("error:", err)
-	}
-	return response.Message, err
+	return content, nil
 }
 
-// GetAll gets the metadata for a list of works from the Crossref API
-func GetAll(number int, page int, member string, type_ string, sample bool, year string, ror string, orcid string, hasORCID bool, hasROR bool, hasReferences bool, hasRelation bool, hasAbstract bool, hasAward bool, hasLicense bool, hasArchive bool) ([]Content, error) {
-	// the envelope for the JSON response from the Crossref API
-	type Response struct {
-		Status         string `json:"status"`
-		MessageType    string `json:"message-type"`
-		MessageVersion string `json:"message-version"`
-		Message        struct {
-			TotalResults int       `json:"total-results"`
-			Items        []Content `json:"items"`
+// GetRaw retrieves the metadata for a DOI as returned by the Crossref API,
+// without the response envelope.
+func GetRaw(pid string) (jsontext.Value, error) {
+	doi, ok := doiutils.ValidateDOI(pid)
+	if !ok {
+		return nil, errors.New("invalid DOI")
+	}
+	var response struct {
+		Message jsontext.Value `json:"message"`
+	}
+	if err := getJSON("https://api.crossref.org/works/"+doi, 10*time.Second, &response); err != nil {
+		return nil, err
+	}
+	return response.Message, nil
+}
+
+// GetAllRaw retrieves a list of metadata as returned by the Crossref API for a
+// query URL, see [QueryURL].
+func GetAllRaw(url string) ([]jsontext.Value, error) {
+	var response struct {
+		Message struct {
+			Items []jsontext.Value `json:"items"`
 		} `json:"message"`
 	}
-	var response Response
-	if number > 100 {
-		number = 1000
-	}
-	client := &http.Client{
-		Timeout: 20 * time.Second,
-	}
-	url := QueryURL(number, page, member, type_, sample, year, orcid, ror, hasORCID, hasROR, hasReferences, hasRelation, hasAbstract, hasAward, hasLicense, hasArchive)
-	req, err := http.NewRequest(http.MethodGet, url, nil)
-	u := "info@front-matter.io"
-	userAgent := fmt.Sprintf("commonmeta/%s (https://commonmeta.org; mailto: %s)", commonmeta.Version, u)
-	req.Header.Set("User-Agent", userAgent)
-	req.Header.Set("Cache-Control", "private")
-	if err != nil {
-		log.Fatalln(err)
-	}
-	resp, err := client.Do(req)
-	if err != nil {
+	if err := getJSON(url, 20*time.Second, &response); err != nil {
 		return nil, err
-	}
-	if resp.StatusCode >= 400 {
-		return nil, errors.New(resp.Status)
-	}
-	defer resp.Body.Close()
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, err
-	}
-	err = json.Unmarshal(body, &response, jsonutils.Partial)
-	if err != nil {
-		fmt.Println("error:", err)
 	}
 	return response.Message.Items, nil
 }
 
+// getJSON reads the JSON response of the Crossref API into target.
+func getJSON(url string, timeout time.Duration, target any) error {
+	req, err := http.NewRequest(http.MethodGet, url, nil)
+	if err != nil {
+		return fmt.Errorf("fetching crossref: %w", err)
+	}
+	u := "info@front-matter.io"
+	req.Header.Set("User-Agent", fmt.Sprintf("commonmeta/%s (https://commonmeta.org/; mailto: %s)", commonmeta.Version, u))
+	req.Header.Set("Cache-Control", "private")
+	client := &http.Client{Timeout: timeout}
+	resp, err := client.Do(req)
+	if err != nil {
+		return fmt.Errorf("fetching crossref: %w", err)
+	}
+	defer func() { _ = resp.Body.Close() }() // the response has been read
+	if resp.StatusCode >= 400 {
+		return errors.New(resp.Status)
+	}
+	if err := json.UnmarshalRead(resp.Body, target, jsonutils.External); err != nil {
+		return fmt.Errorf("parsing crossref: %w", err)
+	}
+	return nil
+}
+
+// ReadRaw converts metadata as returned by the Crossref API, with or without
+// the response envelope.
+func ReadRaw(raw []byte, match bool) (commonmeta.Data, error) {
+	var envelope struct {
+		Message jsontext.Value `json:"message"`
+	}
+	if err := json.Unmarshal(raw, &envelope, jsonutils.External); err != nil {
+		return commonmeta.Data{}, fmt.Errorf("parsing crossref: %w", err)
+	}
+	if envelope.Message != nil {
+		raw = envelope.Message
+	}
+	var content Content
+	if err := json.Unmarshal(raw, &content, jsonutils.External); err != nil {
+		return commonmeta.Data{}, fmt.Errorf("parsing crossref: %w", err)
+	}
+	return Read(content, match)
+}
+
+// GetAll gets the metadata for a list of works from the Crossref API
+func GetAll(number int, page int, member string, type_ string, sample bool, year string, ror string, orcid string, hasORCID bool, hasROR bool, hasReferences bool, hasRelation bool, hasAbstract bool, hasAward bool, hasLicense bool, hasArchive bool) ([]Content, error) {
+	if number > 100 {
+		number = 1000
+	}
+	items, err := GetAllRaw(QueryURL(number, page, member, type_, sample, year, orcid, ror, hasORCID, hasROR, hasReferences, hasRelation, hasAbstract, hasAward, hasLicense, hasArchive))
+	if err != nil {
+		return nil, err
+	}
+	list := make([]Content, len(items))
+	for i, item := range items {
+		if err := json.Unmarshal(item, &list[i], jsonutils.Partial); err != nil {
+			log.Println("parsing crossref:", err)
+		}
+	}
+	return list, nil
+}
+
 // Load loads the metadata for a single work from a JSON file
 func Load(filename string, match bool) (commonmeta.Data, error) {
-	var data commonmeta.Data
-	var content Content
-
-	extension := path.Ext(filename)
-	if extension != ".json" {
-		return data, errors.New("invalid file extension")
+	if path.Ext(filename) != ".json" {
+		return commonmeta.Data{}, errors.New("invalid file extension")
 	}
-	file, err := os.Open(filename)
+	b, err := os.ReadFile(filename)
 	if err != nil {
-		return data, errors.New("error reading file")
+		return commonmeta.Data{}, fmt.Errorf("reading crossref file: %w", err)
 	}
-	defer file.Close()
-
-	err = json.UnmarshalRead(file, &content, jsonutils.External)
-	if err != nil {
-		return data, err
-	}
-	data, err = Read(content, match)
-	if err != nil {
-		return data, err
-	}
-	return data, nil
+	return ReadRaw(b, match)
 }
 
 // LoadAll loads the metadata for a list of works from a JSON file and converts it to the Commonmeta format
@@ -480,7 +478,10 @@ func LoadAll(filename string, match bool) ([]commonmeta.Data, error) {
 		content = response
 	} else if extension == ".json" {
 		type Response struct {
-			Items []Content `json:"items"`
+			Items   []Content `json:"items"`
+			Message struct {
+				Items []Content `json:"items"`
+			} `json:"message"` // in the response of the API
 		}
 		var response Response
 		file, err := os.Open(filename)
@@ -494,6 +495,9 @@ func LoadAll(filename string, match bool) ([]commonmeta.Data, error) {
 			return data, err
 		}
 		content = response.Items
+		if len(content) == 0 {
+			content = response.Message.Items
+		}
 	} else {
 		return data, errors.New("unsupported file format")
 	}
@@ -593,7 +597,7 @@ func Read(content Content, match bool) (commonmeta.Data, error) {
 					}
 					ID, name, assertedBy, err := ror.MapROR(ID, a.Name, assertedBy, match)
 					if err != nil {
-						fmt.Println("error mapping ROR:", err)
+						log.Println("error mapping ROR:", err)
 					}
 					if ID != "" || name != "" {
 						affiliations = append(affiliations, commonmeta.NewAffiliation(ID, name, assertedBy))

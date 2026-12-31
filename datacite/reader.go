@@ -377,17 +377,14 @@ func FetchAll(number int, page int, client_ string, type_ string, sample bool, y
 
 // Load loads the metadata for a single work from a JSON file
 func Load(filename string, match bool) (commonmeta.Data, error) {
-	var data commonmeta.Data
-
-	content, err := ReadJSON(filename)
-	if err != nil {
-		return data, err
+	if path.Ext(filename) != ".json" {
+		return commonmeta.Data{}, errors.New("invalid file extension")
 	}
-	data, err = Read(content, match)
+	b, err := os.ReadFile(filename)
 	if err != nil {
-		return data, err
+		return commonmeta.Data{}, fmt.Errorf("reading datacite file: %w", err)
 	}
-	return data, nil
+	return ReadRaw(b, match)
 }
 
 // LoadAll loads a list of DataCite metadata from a JSON string and returns Commonmeta metadata.
@@ -419,37 +416,83 @@ func LoadAll(filename string, match bool) ([]commonmeta.Data, error) {
 
 // Get gets DataCite metadata for a given DOI
 func Get(id string) (Content, error) {
-	// the envelope for the JSON response from the DataCite API
-	type Response struct {
-		Data Data `json:"data"`
+	var data Data
+	raw, err := GetRaw(id)
+	if err != nil {
+		return data.Attributes, err
 	}
+	if err := json.Unmarshal(raw, &data, jsonutils.Partial); err != nil {
+		return data.Attributes, fmt.Errorf("parsing datacite: %w", err)
+	}
+	return data.Attributes, nil
+}
 
-	var response Response
+// GetRaw retrieves the metadata for a DOI as returned by the DataCite API,
+// without the response envelope.
+func GetRaw(id string) (jsontext.Value, error) {
 	doi, ok := doiutils.ValidateDOI(id)
 	if !ok {
-		return response.Data.Attributes, errors.New("invalid DOI")
+		return nil, errors.New("invalid DOI")
 	}
-	url := "https://api.datacite.org/dois/" + doi + "?affiliation=true"
-	client := &http.Client{
-		Timeout: time.Second * 10,
+	var response struct {
+		Data jsontext.Value `json:"data"`
 	}
+	if err := getJSON("https://api.datacite.org/dois/"+doi+"?affiliation=true", 10*time.Second, &response); err != nil {
+		return nil, err
+	}
+	return response.Data, nil
+}
+
+// GetAllRaw retrieves a list of metadata as returned by the DataCite API for a
+// query URL, see [QueryURL].
+func GetAllRaw(url string) ([]jsontext.Value, error) {
+	var response struct {
+		Data []jsontext.Value `json:"data"`
+	}
+	if err := getJSON(url, 30*time.Second, &response); err != nil {
+		return nil, err
+	}
+	return response.Data, nil
+}
+
+// getJSON reads the JSON response of the DataCite API into target.
+func getJSON(url string, timeout time.Duration, target any) error {
+	client := &http.Client{Timeout: timeout}
 	resp, err := client.Get(url)
 	if err != nil {
-		return response.Data.Attributes, err
+		return fmt.Errorf("fetching datacite: %w", err)
 	}
+	defer func() { _ = resp.Body.Close() }() // the response has been read
 	if resp.StatusCode >= 400 {
-		return response.Data.Attributes, errors.New(resp.Status)
+		return errors.New(resp.Status)
 	}
-	defer resp.Body.Close()
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return response.Data.Attributes, err
+	if err := json.UnmarshalRead(resp.Body, target, jsonutils.External); err != nil {
+		return fmt.Errorf("parsing datacite: %w", err)
 	}
-	err = json.Unmarshal(body, &response, jsonutils.Partial)
-	if err != nil {
-		fmt.Println("error:", err)
+	return nil
+}
+
+// ReadRaw converts metadata as returned by the DataCite API, with or without
+// the response envelope, or only the attributes.
+func ReadRaw(raw []byte, match bool) (commonmeta.Data, error) {
+	var envelope struct {
+		Data       jsontext.Value `json:"data"`
+		Attributes jsontext.Value `json:"attributes"`
 	}
-	return response.Data.Attributes, err
+	if err := json.Unmarshal(raw, &envelope, jsonutils.External); err != nil {
+		return commonmeta.Data{}, fmt.Errorf("parsing datacite: %w", err)
+	}
+	if envelope.Data != nil {
+		return ReadRaw(envelope.Data, match)
+	}
+	if envelope.Attributes != nil {
+		raw = envelope.Attributes
+	}
+	var content Content
+	if err := json.Unmarshal(raw, &content, jsonutils.Partial); err != nil {
+		return commonmeta.Data{}, fmt.Errorf("parsing datacite: %w", err)
+	}
+	return Read(content, match)
 }
 
 // Read reads DataCite JSON response and return work struct in Commonmeta format
@@ -457,6 +500,9 @@ func Read(content Content, match bool) (commonmeta.Data, error) {
 	var data = commonmeta.Data{}
 	var err error
 
+	if content.Datacite == nil {
+		return data, errors.New("no datacite metadata found")
+	}
 	data.ID = doiutils.NormalizeDOI(content.DOI)
 	data.Type = DCToCMMappings[content.Types.ResourceTypeGeneral]
 
@@ -562,7 +608,7 @@ func Read(content Content, match bool) (commonmeta.Data, error) {
 		if v.FunderIdentifierType == "ROR" {
 			funderIdentifier = utils.NormalizeROR(v.FunderIdentifier)
 			if funderIdentifier == "" {
-				fmt.Println("error validating ROR", v.FunderIdentifier)
+				log.Println("error validating ROR", v.FunderIdentifier)
 			}
 			funderName = v.FunderName
 		} else if v.FunderIdentifierType == "Crossref Funder ID" || v.FunderIdentifierType == "Wikidata" || v.FunderIdentifierType == "ISNI" {
@@ -783,7 +829,7 @@ func GetContributor(v ContentContributor, match bool) commonmeta.Contributor {
 			}
 			ID, name, assertedBy, err := ror.MapROR(ID, v.Name, assertedBy, match)
 			if err != nil {
-				fmt.Println("error mapping ROR:", err)
+				log.Println("error mapping ROR:", err)
 			}
 			af := commonmeta.NewAffiliation(ID, name, assertedBy)
 			affiliations = append(affiliations, af)
@@ -804,42 +850,20 @@ func GetContributor(v ContentContributor, match bool) commonmeta.Contributor {
 
 // GetAll gets the metadata for a list of works from the DataCite API
 func GetAll(number int, page int, client_ string, type_ string, sample bool, year string, language string, orcid string, ror string, hasORCID bool, hasROR bool, hasReferences bool, hasRelation bool, hasAbstract bool, hasAward bool, hasLicense bool) ([]Content, error) {
-	var content []Content
-
-	type Response struct {
-		Data []Data `json:"data"`
-	}
-
 	if number > 1000 {
 		number = 1000
 	}
-	var response Response
-	client := &http.Client{
-		Timeout: 30 * time.Second,
-	}
-	url := QueryURL(number, page, client_, type_, sample, year, language, orcid, ror, hasORCID, hasROR, hasReferences, hasRelation, hasAbstract, hasAward, hasLicense)
-	req, err := http.NewRequest(http.MethodGet, url, nil)
+	items, err := GetAllRaw(QueryURL(number, page, client_, type_, sample, year, language, orcid, ror, hasORCID, hasROR, hasReferences, hasRelation, hasAbstract, hasAward, hasLicense))
 	if err != nil {
-		return content, err
+		return nil, err
 	}
-	resp, err := client.Do(req)
-	if err != nil {
-		return content, err
-	}
-	if resp.StatusCode >= 400 {
-		return content, errors.New(resp.Status)
-	}
-	defer resp.Body.Close()
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return content, err
-	}
-	err = json.Unmarshal(body, &response, jsonutils.Partial)
-	if err != nil {
-		fmt.Println("error:", err)
-	}
-	for _, v := range response.Data {
-		content = append(content, v.Attributes)
+	content := make([]Content, len(items))
+	for i, item := range items {
+		var data Data
+		if err := json.Unmarshal(item, &data, jsonutils.Partial); err != nil {
+			log.Println("parsing datacite:", err)
+		}
+		content[i] = data.Attributes
 	}
 	return content, nil
 }
