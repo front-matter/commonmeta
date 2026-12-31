@@ -9,5 +9,4 @@ funders.yaml
 !vocabularies/*.zip
 v1.*-ror-data.zip
 countryInfo.txt
-citation/*
 test.*

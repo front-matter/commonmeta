@@ -7,6 +7,7 @@ require (
 	github.com/ArthurHlt/go-roundtripper-cache v1.0.0
 	github.com/PuerkitoBio/goquery v1.10.1
 	github.com/barbashov/iso639-3 v1.0.0
+	github.com/front-matter/citeproc v0.3.2
 	github.com/golang-jwt/jwt v3.2.2+incompatible
 	github.com/google/go-cmp v0.6.0
 	github.com/google/uuid v1.6.0

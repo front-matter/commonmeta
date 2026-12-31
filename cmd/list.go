@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/front-matter/commonmeta/citation"
 	"github.com/front-matter/commonmeta/commonmeta"
 	"github.com/front-matter/commonmeta/crossref"
 	"github.com/front-matter/commonmeta/crossrefxml"
@@ -76,6 +77,8 @@ var listCmd = &cobra.Command{
 		sample, _ := cmd.Flags().GetBool("sample")
 		file, _ := cmd.Flags().GetString("file")
 		match, _ := cmd.Flags().GetBool("match")
+		style, _ := cmd.Flags().GetString("style")
+		locale, _ := cmd.Flags().GetString("locale")
 
 		depositor, _ := cmd.Flags().GetString("depositor")
 		email, _ := cmd.Flags().GetString("email")
@@ -160,6 +163,12 @@ var listCmd = &cobra.Command{
 
 		if to == "commonmeta" {
 			output, err = commonmeta.WriteAll(data, extension)
+		} else if to == "citation" {
+			output, err = citation.WriteAll(data, citation.Options{Style: style, Locale: locale})
+			if err != nil {
+				cmd.PrintErrln("An error occurred:", err)
+				os.Exit(1)
+			}
 		} else if to == "csl" {
 			output, err = csl.WriteAll(data)
 		} else if to == "datacite" {
@@ -184,7 +193,7 @@ var listCmd = &cobra.Command{
 			return
 		}
 
-		if to != "crossrefxml" && extension == ".json" {
+		if to != "crossrefxml" && to != "citation" && extension == ".json" {
 			output, err = jsonutils.Indent(output)
 			if err != nil {
 				cmd.PrintErrln(err)
@@ -231,4 +240,6 @@ var listCmd = &cobra.Command{
 
 func init() {
 	rootCmd.AddCommand(listCmd)
+	listCmd.Flags().StringP("style", "s", citation.DefaultStyle, "CSL style for citation output, by name or path of a .csl file")
+	listCmd.Flags().StringP("locale", "l", "", "locale for citation output: en-US, de-DE or es-ES")
 }

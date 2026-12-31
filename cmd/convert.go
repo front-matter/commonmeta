@@ -9,6 +9,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/front-matter/commonmeta/citation"
 	"github.com/front-matter/commonmeta/commonmeta"
 	"github.com/front-matter/commonmeta/crossrefxml"
 	"github.com/front-matter/commonmeta/csl"
@@ -31,7 +32,8 @@ var convertCmd = &cobra.Command{
 	Short: "Convert scholarly metadata from one format to another",
 	Long: `Convert scholarly metadata between formats. Example usage:
 
-commonmeta 10.5555/12345678`,
+commonmeta 10.5555/12345678
+commonmeta convert 10.5555/12345678 -f crossref -t citation --style vancouver --locale de-DE`,
 
 	Run: func(cmd *cobra.Command, args []string) {
 		var input, id, identifierType, str string
@@ -49,6 +51,8 @@ commonmeta 10.5555/12345678`,
 		email, _ := cmd.Flags().GetString("email")
 		registrant, _ := cmd.Flags().GetString("registrant")
 		match, _ := cmd.Flags().GetBool("match")
+		style, _ := cmd.Flags().GetString("style")
+		locale, _ := cmd.Flags().GetString("locale")
 
 		cmd.SetOut(os.Stdout)
 		cmd.SetErr(os.Stderr)
@@ -149,6 +153,12 @@ commonmeta 10.5555/12345678`,
 
 		if to == "commonmeta" {
 			output, err = commonmeta.Write(data)
+		} else if to == "citation" {
+			output, err = citation.Write(data, citation.Options{Style: style, Locale: locale})
+			if err != nil {
+				cmd.PrintErrln("An error occurred:", err)
+				os.Exit(1)
+			}
 		} else if to == "csl" {
 			output, err = csl.Write(data)
 		} else if to == "datacite" {
@@ -174,7 +184,7 @@ commonmeta 10.5555/12345678`,
 			cmd.PrintErr(err)
 		}
 
-		if to == "crossrefxml" || to == "inveniordm" {
+		if to == "crossrefxml" || to == "inveniordm" || to == "citation" {
 			cmd.Printf("%s\n", output)
 		} else {
 			out, indentErr := jsonutils.Indent(output)
@@ -192,4 +202,6 @@ commonmeta 10.5555/12345678`,
 
 func init() {
 	rootCmd.AddCommand(convertCmd)
+	convertCmd.Flags().StringP("style", "s", citation.DefaultStyle, "CSL style for citation output, by name or path of a .csl file")
+	convertCmd.Flags().StringP("locale", "l", "", "locale for citation output: en-US, de-DE or es-ES")
 }
