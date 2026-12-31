@@ -1,0 +1,188 @@
+{
+  "institution": [
+    {
+      "name": "Front Matter"
+    }
+  ],
+  "indexed": {
+    "date-parts": [
+      [
+        2026,
+        12,
+        11
+      ]
+    ],
+    "date-time": "2026-12-11T10:14:06Z",
+    "timestamp": 1796984046840,
+    "version": "4.11.3"
+  },
+  "posted": {
+    "date-parts": [
+      [
+        2026,
+        9,
+        16
+      ]
+    ]
+  },
+  "group-title": "Terence Eden's Blog",
+  "reference-count": 0,
+  "publisher": "Front Matter",
+  "license": [
+    {
+      "start": {
+        "date-parts": [
+          [
+            2026,
+            9,
+            16
+          ]
+        ],
+        "date-time": "2026-09-16T00:00:00Z",
+        "timestamp": 1789516800000
+      },
+      "content-version": "vor",
+      "delay-in-days": 0,
+      "URL": "https://creativecommons.org/licenses/by/4.0/legalcode"
+    },
+    {
+      "start": {
+        "date-parts": [
+          [
+            2026,
+            9,
+            16
+          ]
+        ],
+        "date-time": "2026-09-16T00:00:00Z",
+        "timestamp": 1789516800000
+      },
+      "content-version": "tdm",
+      "delay-in-days": 0,
+      "URL": "https://creativecommons.org/licenses/by/4.0/legalcode"
+    }
+  ],
+  "content-domain": {
+    "domain": [],
+    "crossmark-restriction": false
+  },
+  "short-container-title": [],
+  "abstract": "<jats:p>Each new post on this blog now has a Digital Object Identifier. This post looks at the how and the why of getting one, whether it is useful, and any issues you might experience if you go down this path.</jats:p>",
+  "DOI": "10.59350/5ck9b-kjv69",
+  "type": "posted-content",
+  "created": {
+    "date-parts": [
+      [
+        2026,
+        9,
+        16
+      ]
+    ],
+    "date-time": "2026-09-16T11:43:33Z",
+    "timestamp": 1789559013000
+  },
+  "source": "Crossref",
+  "is-referenced-by-count": 1,
+  "title": [
+    "How to get a DOI for your blog posts"
+  ],
+  "prefix": "10.59350",
+  "author": [
+    {
+      "ORCID": "https://orcid.org/0000-0002-9265-9069",
+      "authenticated-orcid": false,
+      "given": "Terence",
+      "family": "Eden",
+      "sequence": "first",
+      "affiliation": [],
+      "role": [
+        {
+          "vocabulary": "crossref",
+          "role": "author"
+        }
+      ]
+    }
+  ],
+  "member": "31795",
+  "container-title": [],
+  "original-title": [],
+  "link": [
+    {
+      "URL": "https://shkspr.mobi/blog/2026/09/how-to-get-a-doi-for-your-blog-posts/",
+      "content-type": "text/html",
+      "content-version": "vor",
+      "intended-application": "text-mining"
+    },
+    {
+      "URL": "https://rogue-scholar.org/api/records/p3ybv-sjq97/files/10.59350_5ck9b-kjv69.pdf/content",
+      "content-type": "application/pdf",
+      "content-version": "vor",
+      "intended-application": "text-mining"
+    }
+  ],
+  "deposited": {
+    "date-parts": [
+      [
+        2026,
+        12,
+        3
+      ]
+    ],
+    "date-time": "2026-12-03T19:07:04Z",
+    "timestamp": 1796324824000
+  },
+  "score": 1,
+  "resource": {
+    "primary": {
+      "URL": "https://shkspr.mobi/blog/2026/09/how-to-get-a-doi-for-your-blog-posts/"
+    }
+  },
+  "subtitle": [],
+  "short-title": [],
+  "issued": {
+    "date-parts": [
+      [
+        2026,
+        9,
+        16
+      ]
+    ]
+  },
+  "references-count": 0,
+  "version": {
+    "version": "v1"
+  },
+  "URL": "https://doi.org/10.59350/5ck9b-kjv69",
+  "relation": {
+    "is-version-of": [
+      {
+        "id-type": "doi",
+        "id": "10.59350/was2n-dnt87",
+        "asserted-by": "subject"
+      },
+      {
+        "id-type": "doi",
+        "id": "10.59350/was2n-dnt87",
+        "asserted-by": "object"
+      }
+    ],
+    "is-part-of": [
+      {
+        "id-type": "issn",
+        "id": "2753-1570",
+        "asserted-by": "subject"
+      }
+    ]
+  },
+  "subject": [],
+  "published": {
+    "date-parts": [
+      [
+        2026,
+        9,
+        16
+      ]
+    ]
+  },
+  "subtype": "blog"
+}

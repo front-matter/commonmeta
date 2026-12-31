@@ -1,9 +1,12 @@
 package schemaorg
 
 import (
-	"encoding/json"
+	"cmp"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"path"
@@ -17,6 +20,7 @@ import (
 	"github.com/front-matter/commonmeta/datacite"
 	"github.com/front-matter/commonmeta/dateutils"
 	"github.com/front-matter/commonmeta/doiutils"
+	"github.com/front-matter/commonmeta/jsonutils"
 	"github.com/front-matter/commonmeta/utils"
 	"github.com/samber/lo"
 )
@@ -61,13 +65,16 @@ type Schemaorg struct {
 // Identifier can be string or []string.
 type Content struct {
 	Schemaorg
-	Author      json.RawMessage `json:"author,omitempty"`
-	Creator     json.RawMessage `json:"creator,omitempty"`
-	Contributor json.RawMessage `json:"contributor,omitempty"`
-	Editor      json.RawMessage `json:"editor,omitempty"`
-	Identifier  json.RawMessage `json:"identifier,omitempty"`
-	Keywords    json.RawMessage `json:"keywords,omitempty"`
-	Version     interface{}     `json:"version,omitempty"`
+	Author      jsontext.Value `json:"author,omitempty"`
+	Citation    jsontext.Value `json:"citation,omitempty"`
+	Creator     jsontext.Value `json:"creator,omitempty"`
+	Contributor jsontext.Value `json:"contributor,omitempty"`
+	Editor      jsontext.Value `json:"editor,omitempty"`
+	Identifier  jsontext.Value `json:"identifier,omitempty"`
+	Image       jsontext.Value `json:"image,omitempty"`
+	IsPartOf    jsontext.Value `json:"isPartOf,omitempty"`
+	Keywords    jsontext.Value `json:"keywords,omitempty"`
+	Version     interface{}    `json:"version,omitempty"`
 }
 
 // Citation represents a citation or reference to another creative work, such as another publication, web page, scholarly article, etc.
@@ -75,6 +82,15 @@ type Citation struct {
 	ID   string `json:"@id,omitempty"`
 	Type string `json:"@type,omitempty"`
 	Name string `json:"name,omitempty"`
+}
+
+// CreativeWork represents the container of a work, e.g. a blog or periodical.
+type CreativeWork struct {
+	ID       string   `json:"@id,omitempty"`
+	Type     string   `json:"@type,omitempty"`
+	Name     string   `json:"name,omitempty"`
+	ISSN     string   `json:"issn,omitempty"`
+	Provider Provider `json:"provider,omitempty"`
 }
 
 // Coderepository
@@ -154,7 +170,7 @@ type Publisher struct {
 
 // SOToCMMappings maps Schema.org types to Commonmeta types.
 var SOToCMMappings = map[string]string{
-	"Article":            "Article",
+	"Article":            "Preprint",
 	"BlogPosting":        "BlogPost",
 	"Book":               "Book",
 	"BookChapter":        "BookChapter",
@@ -163,7 +179,7 @@ var SOToCMMappings = map[string]string{
 	"DigitalDocument":    "Document",
 	"Dissertation":       "Dissertation",
 	"Instrument":         "Instrument",
-	"NewsArticle":        "Article",
+	"NewsArticle":        "Preprint",
 	"Legislation":        "LegalDocument",
 	"Report":             "Report",
 	"ScholarlyArticle":   "JournalArticle",
@@ -215,7 +231,8 @@ func Get(url string) (Content, error) {
 	// Find the Schema.org JSON-LD script
 	jsonLD := doc.FindMatcher(goquery.Single("script[type='application/ld+json']"))
 	if len(jsonLD.Nodes) > 0 {
-		json.Unmarshal([]byte(jsonLD.Text()), &content)
+		// use what can be read, the rest comes from the meta tags of the page
+		_ = json.Unmarshal([]byte(jsonLD.Text()), &content, jsonutils.Partial)
 	}
 
 	// Find ID
@@ -334,13 +351,14 @@ func Get(url string) (Content, error) {
 	return content, err
 }
 
-// Load loads the metadata for a single work from a JSON file
+// Load loads the metadata for a single work from a JSON file, or from the
+// JSON-LD embedded in an HTML file.
 func Load(filename string, match bool) (commonmeta.Data, error) {
 	var data commonmeta.Data
 	var content Content
 
 	extension := path.Ext(filename)
-	if extension != ".json" {
+	if !slices.Contains([]string{".json", ".html", ".htm"}, extension) {
 		return data, errors.New("invalid file extension")
 	}
 	file, err := os.Open(filename)
@@ -349,8 +367,11 @@ func Load(filename string, match bool) (commonmeta.Data, error) {
 	}
 	defer file.Close()
 
-	decoder := json.NewDecoder(file)
-	err = decoder.Decode(&content)
+	if extension == ".json" {
+		err = json.UnmarshalRead(file, &content, jsonutils.External)
+	} else {
+		content, err = readHTML(file)
+	}
 	if err != nil {
 		return data, err
 	}
@@ -359,6 +380,40 @@ func Load(filename string, match bool) (commonmeta.Data, error) {
 		return data, err
 	}
 	return data, nil
+}
+
+// readHTML reads the first Schema.org JSON-LD script in an HTML document.
+func readHTML(r io.Reader) (Content, error) {
+	var content Content
+	doc, err := goquery.NewDocumentFromReader(r)
+	if err != nil {
+		return content, fmt.Errorf("parsing html: %w", err)
+	}
+	jsonLD := doc.FindMatcher(goquery.Single("script[type='application/ld+json']"))
+	if jsonLD.Length() == 0 {
+		return content, errors.New("no JSON-LD found in html")
+	}
+	if err := json.Unmarshal([]byte(jsonLD.Text()), &content, jsonutils.External); err != nil {
+		return content, fmt.Errorf("parsing JSON-LD: %w", err)
+	}
+	return content, nil
+}
+
+// decodeList decodes a Schema.org property that is a single value or a list.
+// Values of another type are left out.
+func decodeList[T any](raw jsontext.Value) []T {
+	var items []jsontext.Value
+	if err := json.Unmarshal(raw, &items, jsonutils.External); err != nil {
+		items = []jsontext.Value{raw}
+	}
+	var list []T
+	for _, item := range items {
+		var v T
+		if err := json.Unmarshal(item, &v, jsonutils.External); err == nil {
+			list = append(list, v)
+		}
+	}
+	return list
 }
 
 // Read reads Schema.org metadata and converts it to commonmeta.
@@ -372,11 +427,23 @@ func Read(content Content) (commonmeta.Data, error) {
 	}
 	data.AdditionalType = content.AdditionalType
 
+	if containers := decodeList[CreativeWork](content.IsPartOf); len(containers) > 0 {
+		container := containers[0]
+		data.Container = commonmeta.Container{
+			Type:     commonmeta.ContainerTypes[data.Type],
+			Title:    container.Name,
+			Platform: container.Provider.Name,
+		}
+		if container.ISSN != "" {
+			data.Container.Identifiers = commonmeta.ContainerIdentifiers(container.ISSN, "ISSN")
+		}
+	}
+
 	var contributor Contributor
 	var contributors []Contributor
-	err := json.Unmarshal(content.Author, &contributor)
+	err := json.Unmarshal(content.Author, &contributor, jsonutils.External)
 	if err != nil {
-		err = json.Unmarshal(content.Author, &contributors)
+		err = json.Unmarshal(content.Author, &contributors, jsonutils.Partial)
 		if err != nil {
 			fmt.Println(err)
 		}
@@ -388,7 +455,7 @@ func Read(content Content) (commonmeta.Data, error) {
 		if v.Name != "" || v.GivenName != "" || v.FamilyName != "" {
 			contributor := GetContributor(v)
 			containsID := slices.ContainsFunc(data.Contributors, func(e commonmeta.Contributor) bool {
-				return e.ID != "" && e.ID == contributor.ID
+				return e.ID() != "" && e.ID() == contributor.ID()
 			})
 			if !containsID {
 				data.Contributors = append(data.Contributors, contributor)
@@ -397,27 +464,24 @@ func Read(content Content) (commonmeta.Data, error) {
 	}
 
 	if content.DatePublished != "" {
-		data.Date.Published = content.DatePublished
+		data.DatePublished = content.DatePublished
 	}
 	if content.DateModified != "" {
-		data.Date.Updated = content.DateModified
+		data.DateUpdated = content.DateModified
 	}
 	if content.DateCreated != "" {
-		data.Date.Created = content.DateCreated
+		data.Dates.Created = content.DateCreated
 	}
 
 	if len(content.Description) > 0 {
-		data.Descriptions = append(data.Descriptions, commonmeta.Description{
-			Description: utils.Sanitize(content.Description),
-			Type:        "Abstract",
-		})
+		data.AddDescription(utils.Sanitize(content.Description), "Abstract", "")
 	}
 
 	var identifier string
 	var identifiers []string
-	err = json.Unmarshal(content.Identifier, &identifier)
+	err = json.Unmarshal(content.Identifier, &identifier, jsonutils.External)
 	if err != nil {
-		err = json.Unmarshal(content.Identifier, &identifiers)
+		err = json.Unmarshal(content.Identifier, &identifiers, jsonutils.Partial)
 		if err != nil {
 			fmt.Println(err)
 		}
@@ -432,12 +496,32 @@ func Read(content Content) (commonmeta.Data, error) {
 				if identifierType == "DOI" {
 					identifier = doiutils.NormalizeDOI(identifier)
 				}
-				data.Identifiers = append(data.Identifiers, commonmeta.Identifier{
-					Identifier:     identifier,
-					IdentifierType: identifierType,
-				})
+				data.Identifiers = append(data.Identifiers, commonmeta.NewIdentifier(identifier, identifierType))
 			}
 		}
+	}
+
+	// image is a URL or an ImageObject
+	if urls := decodeList[string](content.Image); len(urls) > 0 {
+		data.Image = urls[0]
+	} else if images := decodeList[struct {
+		URL        string `json:"url"`
+		ContentURL string `json:"contentUrl"`
+	}](content.Image); len(images) > 0 {
+		data.Image = cmp.Or(images[0].URL, images[0].ContentURL)
+	}
+
+	for _, citation := range decodeList[Citation](content.Citation) {
+		id := utils.NormalizeID(citation.ID)
+		if id == "" && citation.Name == "" {
+			continue
+		}
+		data.References = append(data.References, commonmeta.Reference{
+			Key:       fmt.Sprintf("ref%d", len(data.References)+1),
+			ID:        id,
+			Type:      SOToCMMappings[citation.Type],
+			Reference: utils.Sanitize(citation.Name),
+		})
 	}
 
 	data.Language = content.InLanguage
@@ -455,20 +539,24 @@ func Read(content Content) (commonmeta.Data, error) {
 
 	doi, ok := doiutils.ValidateDOI(data.ID)
 	if ok {
-		data.Provider, _ = doiutils.GetDOIRA(doi)
+		if content.Provider.Name == "Crossref" || content.Provider.Name == "DataCite" {
+			data.Provider = content.Provider.Name
+		} else {
+			data.Provider, _ = doiutils.GetDOIRA(doi)
+		}
 	}
 
 	if content.Publisher.Name != "" {
-		data.Publisher = commonmeta.Publisher{
+		data.Publisher = commonmeta.Organization{
 			Name: content.Publisher.Name,
 		}
 	}
 
 	var keyword string
 	var keywords []string
-	err = json.Unmarshal(content.Keywords, &keyword)
+	err = json.Unmarshal(content.Keywords, &keyword, jsonutils.External)
 	if err != nil {
-		_ = json.Unmarshal(content.Keywords, &keywords)
+		_ = json.Unmarshal(content.Keywords, &keywords, jsonutils.External)
 	}
 	if keyword != "" {
 		keywords = strings.Split(keyword, ",")
@@ -482,13 +570,9 @@ func Read(content Content) (commonmeta.Data, error) {
 	}
 
 	if content.Name != "" {
-		data.Titles = append(data.Titles, commonmeta.Title{
-			Title: content.Name,
-		})
+		data.AddTitle(content.Name, "", "")
 	} else if content.Headline != "" {
-		data.Titles = append(data.Titles, commonmeta.Title{
-			Title: content.Headline,
-		})
+		data.AddTitle(content.Headline, "", "")
 	}
 
 	data.URL, _ = utils.NormalizeURL(content.URL, true, false)
@@ -548,17 +632,14 @@ func GetContributor(v Contributor) commonmeta.Contributor {
 		name = ""
 	}
 
-	var affiliations []*commonmeta.Affiliation
+	var affiliations []commonmeta.Affiliation
 	if v.Affiliation.Name != "" {
 		id := utils.NormalizeROR(v.Affiliation.ID)
 		if id == "" {
 			id = utils.NormalizeROR(v.Affiliation.SameAs)
 		}
-		af := commonmeta.Affiliation{
-			ID:   id,
-			Name: v.Affiliation.Name,
-		}
-		affiliations = append(affiliations, &af)
+		af := commonmeta.NewAffiliation(id, v.Affiliation.Name, "")
+		affiliations = append(affiliations, af)
 	}
 
 	var roles []string
@@ -568,13 +649,5 @@ func GetContributor(v Contributor) commonmeta.Contributor {
 		roles = append(roles, "Author")
 	}
 
-	return commonmeta.Contributor{
-		ID:               id,
-		Type:             t,
-		Name:             name,
-		GivenName:        givenName,
-		FamilyName:       familyName,
-		Affiliations:     affiliations,
-		ContributorRoles: roles,
-	}
+	return commonmeta.NewContributor(t, id, givenName, familyName, name, affiliations, roles...)
 }

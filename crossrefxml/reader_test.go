@@ -74,7 +74,7 @@ func TestType(t *testing.T) {
 		{id: "10.3917/puf.gcosl.1996.01", want: "Book"}, // monograph
 		{id: "10.1039/9781847550378-fx001", want: "Other"},
 		{id: "10.1111/pim.13023/v2/decision1", want: "PeerReview"},
-		{id: "10.5194/egusphere-egu24-18880", want: "Article"}, // posted-content
+		{id: "10.5194/egusphere-egu24-18880", want: "Preprint"}, // posted-content
 		{id: "10.1109/isscs39599.2017", want: "Proceedings"},
 		{id: "10.1145/3448016.3452841", want: "ProceedingsArticle"},
 		{id: "10.15405/epsbs(2357-1330).2021.6.1", want: "ProceedingsSeries"},

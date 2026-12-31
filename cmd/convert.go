@@ -4,8 +4,6 @@ Copyright © 2024-2025 Front Matter <info@front-matter.io>
 package cmd
 
 import (
-	"bytes"
-	"encoding/json"
 	"fmt"
 	"os"
 	"slices"
@@ -16,7 +14,7 @@ import (
 	"github.com/front-matter/commonmeta/csl"
 	"github.com/front-matter/commonmeta/datacite"
 	"github.com/front-matter/commonmeta/inveniordm"
-	"github.com/front-matter/commonmeta/jsonfeed"
+	"github.com/front-matter/commonmeta/jsonutils"
 	"github.com/front-matter/commonmeta/openalex"
 	"github.com/front-matter/commonmeta/ror"
 	"github.com/front-matter/commonmeta/schemaorg"
@@ -102,8 +100,6 @@ commonmeta 10.5555/12345678`,
 				rl := rate.NewLimiter(rate.Every(10*time.Second), 100)
 				client := inveniordm.NewClient(rl, fromHost)
 				data, err = inveniordm.Fetch(id, match, client)
-			} else if from == "jsonfeed" {
-				data, err = jsonfeed.Fetch(id)
 			} else if from == "openalex" {
 				r := openalex.NewReader(email)
 				data, err = r.Fetch(id)
@@ -181,9 +177,11 @@ commonmeta 10.5555/12345678`,
 		if to == "crossrefxml" || to == "inveniordm" {
 			cmd.Printf("%s\n", output)
 		} else {
-			var out bytes.Buffer
-			json.Indent(&out, output, "", "  ")
-			cmd.Println(out.String())
+			out, indentErr := jsonutils.Indent(output)
+			if indentErr != nil {
+				cmd.PrintErrln(indentErr)
+			}
+			cmd.Println(string(out))
 		}
 
 		if err != nil {

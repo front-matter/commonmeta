@@ -4,12 +4,11 @@ Copyright © 2025 Front Matter <info@front-matter.io>
 package cmd
 
 import (
-	"bytes"
-	"encoding/json"
 	"fmt"
 	"time"
 
 	"github.com/front-matter/commonmeta/inveniordm"
+	"github.com/front-matter/commonmeta/jsonutils"
 	"github.com/spf13/cobra"
 	"golang.org/x/time/rate"
 )
@@ -62,9 +61,11 @@ var setupCmd = &cobra.Command{
 			}
 		}
 
-		var out bytes.Buffer
-		json.Indent(&out, output, "", "  ")
-		cmd.Println(out.String())
+		out, indentErr := jsonutils.Indent(output)
+		if indentErr != nil {
+			cmd.PrintErrln(indentErr)
+		}
+		cmd.Println(string(out))
 
 		if err != nil {
 			cmd.PrintErr(err)

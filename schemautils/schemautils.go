@@ -3,12 +3,14 @@ package schemautils
 
 import (
 	"embed"
+	"errors"
 	"fmt"
 	"log"
 	"os"
 	"path/filepath"
 	"slices"
 
+	commonmetaschema "codeberg.org/front-matter/commonmeta-schema"
 	"github.com/xeipuuv/gojsonschema"
 )
 
@@ -17,7 +19,11 @@ import (
 //go:embed schemas/*.json
 var JSONSchemas embed.FS
 
-const schemaVersion = "commonmeta_v0.16"
+// schemaVersion is the commonmeta schema, provided by the commonmeta-schema module.
+const schemaVersion = "commonmeta_v1.0"
+
+// ErrInvalid is returned for documents that don't conform to the JSON Schema.
+var ErrInvalid = errors.New("document does not conform to")
 
 // JSONSchemaErrors validates a JSON document against a JSON Schema file.
 func JSONSchemaErrors(document []byte, schema ...string) error {
@@ -34,7 +40,13 @@ func JSONSchemaErrors(document []byte, schema ...string) error {
 		log.Fatalf("Schema %s not found", s)
 	}
 	dir := "schemas"
-	data, err := JSONSchemas.ReadFile(filepath.Join(dir, s+".json"))
+	var data []byte
+	var err error
+	if s == schemaVersion {
+		data, err = commonmetaschema.Schema("1.0")
+	} else {
+		data, err = JSONSchemas.ReadFile(filepath.Join(dir, s+".json"))
+	}
 	if err != nil {
 		ex, err := os.Executable()
 		if err != nil {
@@ -46,8 +58,17 @@ func JSONSchemaErrors(document []byte, schema ...string) error {
 	schemaLoader := gojsonschema.NewStringLoader(string(data))
 	documentLoader := gojsonschema.NewBytesLoader(document)
 	result, err := gojsonschema.Validate(schemaLoader, documentLoader)
-	if result.Valid() {
+	if err != nil {
+		return fmt.Errorf("validating against %s: %w", s, err)
+	}
+	// Validation errors are only reported for commonmeta. The writers for the
+	// other formats don't produce lists their schemas allow.
+	if result.Valid() || s != schemaVersion {
 		return nil
 	}
-	return err
+	errs := []error{fmt.Errorf("%w %s", ErrInvalid, s)}
+	for _, v := range result.Errors() {
+		errs = append(errs, errors.New(v.String()))
+	}
+	return errors.Join(errs...)
 }

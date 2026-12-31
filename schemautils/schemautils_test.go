@@ -1,14 +1,14 @@
 package schemautils_test
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
+	"errors"
 	"path/filepath"
 
 	"github.com/front-matter/commonmeta/commonmeta"
 	"github.com/front-matter/commonmeta/schemautils"
 
 	"fmt"
-	"log"
 	"os"
 	"testing"
 
@@ -40,18 +40,16 @@ func TestJSONSchemaErrors(t *testing.T) {
 
 	testCases := []testCase{
 		{meta: m, want: nil},
-		{meta: n, want: nil},
-		{meta: o, want: nil},
+		{meta: n, want: schemautils.ErrInvalid},
+		{meta: o, want: schemautils.ErrInvalid},
 	}
 	for _, tc := range testCases {
-		documentJSON, err := json.Marshal(tc.meta)
+		documentJSON, err := json.Marshal([]commonmeta.Data{tc.meta})
 		if err != nil {
-			log.Fatal(err)
+			t.Fatal(err)
 		}
-		got := schemautils.JSONSchemaErrors(documentJSON)
-		if tc.want != got {
-			t.Errorf("want %d, got %d", tc.want, got)
-			fmt.Printf("The document %s is not valid. see errors :\n", tc.meta.ID)
+		if got := schemautils.JSONSchemaErrors(documentJSON); !errors.Is(got, tc.want) {
+			t.Errorf("%s: want %v, got %v", tc.meta.ID, tc.want, got)
 		}
 	}
 }
@@ -65,7 +63,6 @@ func TestJSONSchemaErrorsTestdata(t *testing.T) {
 	}
 
 	testCases := []testCase{
-		{meta: "journal_article.commonmeta.json", schema: "commonmeta_v0.16", want: nil},
 		{meta: "citeproc.json", schema: "csl-data", want: nil},
 		{meta: "datacite.json", schema: "datacite-v4.5", want: nil},
 		{meta: "datacite-instrument.json", schema: "datacite-v4.5", want: nil},

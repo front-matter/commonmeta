@@ -1,139 +1,187 @@
 {
   "id": "https://doi.org/10.1101/097196",
-  "type": "Article",
+  "type": "Preprint",
   "container": {
-    "identifier": "https://www.biorxiv.org",
-    "identifierType": "URL",
     "type": "Repository",
-    "title": "bioRxiv (Cold Spring Harbor Laboratory)"
+    "title": "bioRxiv (Cold Spring Harbor Laboratory)",
+    "identifiers": [
+      {
+        "identifier": "https://www.biorxiv.org",
+        "identifier_type": "URL"
+      }
+    ]
   },
   "contributors": [
     {
-      "id": "https://orcid.org/0000-0003-1419-2405",
-      "name": "Martin Fenner"
+      "type": "Person",
+      "person": {
+        "id": "https://orcid.org/0000-0003-1419-2405",
+        "name": "Martin Fenner"
+      },
+      "roles": []
     },
     {
-      "id": "https://orcid.org/0000-0003-1304-1939",
-      "name": "Mercè Crosas",
-      "affiliations": [
-        {
-          "id": "https://ror.org/010brsj79",
-          "name": "Quantitative BioSciences"
-        },
-        {
-          "id": "https://ror.org/03vek6s52",
-          "name": "Harvard University"
-        }
-      ]
+      "type": "Person",
+      "person": {
+        "id": "https://orcid.org/0000-0003-1304-1939",
+        "name": "Mercè Crosas",
+        "affiliations": [
+          {
+            "identifier": "https://ror.org/010brsj79",
+            "identifier_type": "ROR",
+            "name": "Quantitative BioSciences"
+          },
+          {
+            "identifier": "https://ror.org/03vek6s52",
+            "identifier_type": "ROR",
+            "name": "Harvard University"
+          }
+        ]
+      },
+      "roles": []
     },
     {
-      "id": "https://orcid.org/0000-0001-5212-7052",
-      "name": "Jeffrey S. Grethe",
-      "affiliations": [
-        {
-          "id": "https://ror.org/0168r3w48",
-          "name": "University of California, San Diego"
-        }
-      ]
+      "type": "Person",
+      "person": {
+        "id": "https://orcid.org/0000-0001-5212-7052",
+        "name": "Jeffrey S. Grethe",
+        "affiliations": [
+          {
+            "identifier": "https://ror.org/0168r3w48",
+            "identifier_type": "ROR",
+            "name": "University of California, San Diego"
+          }
+        ]
+      },
+      "roles": []
     },
     {
-      "id": "https://orcid.org/0000-0002-9377-0797",
-      "name": "David N. Kennedy"
+      "type": "Person",
+      "person": {
+        "id": "https://orcid.org/0000-0002-9377-0797",
+        "name": "David N. Kennedy"
+      },
+      "roles": []
     },
     {
-      "id": "https://orcid.org/0000-0001-8479-0262",
-      "name": "Henning Hermjakob",
-      "affiliations": [
-        {
-          "id": "https://ror.org/02catss52",
-          "name": "European Bioinformatics Institute"
-        }
-      ]
+      "type": "Person",
+      "person": {
+        "id": "https://orcid.org/0000-0001-8479-0262",
+        "name": "Henning Hermjakob",
+        "affiliations": [
+          {
+            "identifier": "https://ror.org/02catss52",
+            "identifier_type": "ROR",
+            "name": "European Bioinformatics Institute"
+          }
+        ]
+      },
+      "roles": []
     },
     {
-      "id": "https://orcid.org/0000-0001-9853-5668",
-      "name": "Philippe Rocca‐Serra"
+      "type": "Person",
+      "person": {
+        "id": "https://orcid.org/0000-0001-9853-5668",
+        "name": "Philippe Rocca‐Serra"
+      },
+      "roles": []
     },
     {
-      "id": "https://orcid.org/0000-0002-2188-2570",
-      "name": "Gustavo Durand",
-      "affiliations": [
-        {
-          "id": "https://ror.org/010brsj79",
-          "name": "Quantitative BioSciences"
-        },
-        {
-          "id": "https://ror.org/03vek6s52",
-          "name": "Harvard University"
-        }
-      ]
+      "type": "Person",
+      "person": {
+        "id": "https://orcid.org/0000-0002-2188-2570",
+        "name": "Gustavo Durand",
+        "affiliations": [
+          {
+            "identifier": "https://ror.org/010brsj79",
+            "identifier_type": "ROR",
+            "name": "Quantitative BioSciences"
+          },
+          {
+            "identifier": "https://ror.org/03vek6s52",
+            "identifier_type": "ROR",
+            "name": "Harvard University"
+          }
+        ]
+      },
+      "roles": []
     },
     {
-      "id": "https://orcid.org/0000-0002-1731-5346",
-      "name": "Robin Berjon",
-      "affiliations": [
-        {
-          "id": "https://ror.org/013b0rk29",
-          "name": "American Standard (United States)"
-        }
-      ]
+      "type": "Person",
+      "person": {
+        "id": "https://orcid.org/0000-0002-1731-5346",
+        "name": "Robin Berjon",
+        "affiliations": [
+          {
+            "identifier": "https://ror.org/013b0rk29",
+            "identifier_type": "ROR",
+            "name": "American Standard (United States)"
+          }
+        ]
+      },
+      "roles": []
     },
     {
-      "id": "https://orcid.org/0000-0001-8249-7388",
-      "name": "Sebastian Karcher",
-      "affiliations": [
-        {
-          "id": "https://ror.org/014trz974",
-          "name": "Qualitative Data Repository"
-        },
-        {
-          "id": "https://ror.org/025r5qe02",
-          "name": "Syracuse University"
-        }
-      ]
+      "type": "Person",
+      "person": {
+        "id": "https://orcid.org/0000-0001-8249-7388",
+        "name": "Sebastian Karcher",
+        "affiliations": [
+          {
+            "identifier": "https://ror.org/014trz974",
+            "identifier_type": "ROR",
+            "name": "Qualitative Data Repository"
+          },
+          {
+            "identifier": "https://ror.org/025r5qe02",
+            "identifier_type": "ROR",
+            "name": "Syracuse University"
+          }
+        ]
+      },
+      "roles": []
     },
     {
-      "id": "https://orcid.org/0000-0002-8406-3871",
-      "name": "Maryann E. Martone",
-      "affiliations": [
-        {
-          "id": "https://ror.org/0168r3w48",
-          "name": "University of California, San Diego"
-        }
-      ]
+      "type": "Person",
+      "person": {
+        "id": "https://orcid.org/0000-0002-8406-3871",
+        "name": "Maryann E. Martone",
+        "affiliations": [
+          {
+            "identifier": "https://ror.org/0168r3w48",
+            "identifier_type": "ROR",
+            "name": "University of California, San Diego"
+          }
+        ]
+      },
+      "roles": []
     },
     {
-      "id": "https://orcid.org/0000-0003-4060-7360",
-      "name": "Tim W. Clark",
-      "affiliations": [
-        {
-          "id": "https://ror.org/03vek6s52",
-          "name": "Harvard University"
-        }
-      ]
+      "type": "Person",
+      "person": {
+        "id": "https://orcid.org/0000-0003-4060-7360",
+        "name": "Tim W. Clark",
+        "affiliations": [
+          {
+            "identifier": "https://ror.org/03vek6s52",
+            "identifier_type": "ROR",
+            "name": "Harvard University"
+          }
+        ]
+      },
+      "roles": []
     }
   ],
-  "date": {
-    "published": "2016-12-28"
-  },
-  "descriptions": [
-    {
-      "description": "Abstract This article presents a practical roadmap for scholarly data repositories to implement data citation in accordance with the Joint Declaration of Data Citation Principles, a synopsis and harmonization of the recommendations of major science policy bodies. The roadmap was developed by the Repositories Expert Group, as part of the Data Citation Implementation Pilot (DCIP) project, an initiative of FORCE11.org and the NIH BioCADDIE ( https://biocaddie.org ) program. The roadmap makes 11 specific recommendations, grouped into three phases of implementation: a) required steps needed to support the Joint Declaration of Data Citation Principles, b) recommended steps that facilitate article/data publication workflows, and c) optional steps that further improve data citation support provided by data repositories.",
-      "type": "Abstract"
-    }
-  ],
+  "date_published": "2016-12-28",
+  "description": "Abstract This article presents a practical roadmap for scholarly data repositories to implement data citation in accordance with the Joint Declaration of Data Citation Principles, a synopsis and harmonization of the recommendations of major science policy bodies. The roadmap was developed by the Repositories Expert Group, as part of the Data Citation Implementation Pilot (DCIP) project, an initiative of FORCE11.org and the NIH BioCADDIE ( https://biocaddie.org ) program. The roadmap makes 11 specific recommendations, grouped into three phases of implementation: a) required steps needed to support the Joint Declaration of Data Citation Principles, b) recommended steps that facilitate article/data publication workflows, and c) optional steps that further improve data citation support provided by data repositories.",
   "identifiers": [
     {
       "identifier": "https://openalex.org/W3106684232",
-      "identifierType": "OpenAlex"
-    },
-    {
-      "identifier": "https://doi.org/10.1101/097196",
-      "identifierType": "DOI"
+      "identifier_type": "OpenAlex"
     },
     {
       "identifier": "3106684232",
-      "identifierType": "MAG"
+      "identifier_type": "MAG"
     }
   ],
   "language": "en",
@@ -156,10 +204,6 @@
       "subject": "Molecular Biology"
     }
   ],
-  "titles": [
-    {
-      "title": "A Data Citation Roadmap for Scholarly Data Repositories"
-    }
-  ],
+  "title": "A Data Citation Roadmap for Scholarly Data Repositories",
   "url": "https://doi.org/10.1101/097196"
 }

@@ -2,7 +2,8 @@
 package csl
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"os"
@@ -12,6 +13,7 @@ import (
 	"github.com/front-matter/commonmeta/commonmeta"
 	"github.com/front-matter/commonmeta/dateutils"
 	"github.com/front-matter/commonmeta/doiutils"
+	"github.com/front-matter/commonmeta/jsonutils"
 	"github.com/front-matter/commonmeta/utils"
 )
 
@@ -28,7 +30,7 @@ type CSL struct {
 	Categories          []string `json:"categories,omitempty"`
 	ContainerTitle      string   `json:"container-title,omitempty"`
 	ContainerTitleShort string   `json:"container-title-short,omitempty"`
-	DOI                 string   `json:"DOI,omitempty"`
+	DOI                 string   `json:"DOI,omitempty,case:ignore"`
 	Editor              []Author `json:"editor,omitempty"`
 	ISSN                string   `json:"ISSN,omitempty"`
 	Issue               string   `json:"issue,omitempty"`
@@ -49,7 +51,7 @@ type CSL struct {
 		DateTime    string                `json:"date-time"`
 	} `json:"submitted"`
 	Title   string `json:"title,omitempty"`
-	URL     string `json:"URL,omitempty"`
+	URL     string `json:"URL,omitempty,case:ignore"`
 	Version string `json:"version,omitempty"`
 	Volume  string `json:"volume,omitempty"`
 }
@@ -61,7 +63,7 @@ type CSL struct {
 
 type Content struct {
 	*CSL
-	Publisher json.RawMessage `json:"publisher"`
+	Publisher jsontext.Value `json:"publisher"`
 }
 
 // Authors represents the author in the CSL item.
@@ -78,10 +80,10 @@ type Publisher struct {
 
 // source: https://docs.citationstyles.org/en/stable/specification.html?highlight=book#appendix-iii-types
 var CSLToCMMappings = map[string]string{
-	"article":                "Article",
+	"article":                "Preprint",
 	"article-journal":        "JournalArticle",
-	"article-magazine":       "Article",
-	"article-newspaper":      "Article",
+	"article-magazine":       "Preprint",
+	"article-newspaper":      "Preprint",
 	"bill":                   "LegalDocument",
 	"book":                   "Book",
 	"broadcast":              "Audiovisual",
@@ -110,7 +112,7 @@ var CSLToCMMappings = map[string]string{
 	"performance":            "Performance",
 	"periodical":             "Journal",
 	"personal_communication": "PersonalCommunication",
-	"post":                   "Post",
+	"post":                   "BlogPost",
 	"post-weblog":            "BlogPost",
 	"regulation":             "LegalDocument",
 	"report":                 "Report",
@@ -139,8 +141,7 @@ func Load(filename string) (commonmeta.Data, error) {
 		return data, errors.New("error reading file")
 	}
 	defer file.Close()
-	decoder := json.NewDecoder(file)
-	err = decoder.Decode(&content)
+	err = json.UnmarshalRead(file, &content, jsonutils.External)
 	if err != nil {
 		return data, err
 	}
@@ -169,8 +170,7 @@ func LoadAll(filename string) ([]commonmeta.Data, error) {
 		}
 		defer file.Close()
 
-		decoder := json.NewDecoder(file)
-		err = decoder.Decode(&content)
+		err = json.UnmarshalRead(file, &content, jsonutils.External)
 		if err != nil {
 			return data, err
 		}
@@ -222,14 +222,13 @@ func Read(content Content) (commonmeta.Data, error) {
 	}
 
 	data.Container = commonmeta.Container{
-		Type:           "Periodical",
-		Title:          content.ContainerTitle,
-		Identifier:     identifier,
-		IdentifierType: identifierType,
-		Volume:         content.Volume,
-		Issue:          content.Issue,
-		FirstPage:      firstPage,
-		LastPage:       lastPage,
+		Type:        "Periodical",
+		Title:       content.ContainerTitle,
+		Identifiers: commonmeta.ContainerIdentifiers(identifier, identifierType),
+		Volume:      content.Volume,
+		Issue:       content.Issue,
+		FirstPage:   firstPage,
+		LastPage:    lastPage,
 	}
 
 	if len(content.Author) > 0 {
@@ -238,13 +237,7 @@ func Read(content Content) (commonmeta.Data, error) {
 			if author.Literal != "" {
 				t = "Organization"
 			}
-			author := commonmeta.Contributor{
-				Type:             t,
-				GivenName:        author.Given,
-				FamilyName:       author.Family,
-				Name:             author.Literal,
-				ContributorRoles: []string{"Author"},
-			}
+			author := commonmeta.NewContributor(t, "", author.Given, author.Family, author.Literal, nil, "Author")
 			data.Contributors = append(data.Contributors, author)
 		}
 	}
@@ -254,32 +247,24 @@ func Read(content Content) (commonmeta.Data, error) {
 			if editor.Literal != "" {
 				t = "Organization"
 			}
-			editor := commonmeta.Contributor{
-				Type:             t,
-				GivenName:        editor.Given,
-				FamilyName:       editor.Family,
-				Name:             editor.Literal,
-				ContributorRoles: []string{"Editor"},
-			}
+			editor := commonmeta.NewContributor(t, "", editor.Given, editor.Family, editor.Literal, nil, "Editor")
 			data.Contributors = append(data.Contributors, editor)
 		}
 	}
 
 	// parse date parts, which can be int or string
 	if len(content.Issued.DateAsParts) > 0 {
-		data.Date.Published = dateutils.GetDateFromDateParts(content.Issued.DateAsParts)
+		data.DatePublished = dateutils.GetDateFromDateParts(content.Issued.DateAsParts)
 	}
 	if len(content.Submitted.DateAsParts) > 0 {
-		data.Date.Submitted = dateutils.GetDateFromDateParts(content.Submitted.DateAsParts)
+		data.Dates.Submitted = dateutils.GetDateFromDateParts(content.Submitted.DateAsParts)
 	}
 	if len(content.Accessed.DateAsParts) > 0 {
-		data.Date.Accessed = dateutils.GetDateFromDateParts(content.Accessed.DateAsParts)
+		data.Dates.Accessed = dateutils.GetDateFromDateParts(content.Accessed.DateAsParts)
 	}
 
 	if content.Abstract != "" {
-		data.Descriptions = []commonmeta.Description{
-			{Description: utils.Sanitize(content.Abstract), Type: "Abstract"},
-		}
+		data.AddDescription(utils.Sanitize(content.Abstract), "Abstract", "")
 	}
 
 	if content.ID != "" {
@@ -291,10 +276,7 @@ func Read(content Content) (commonmeta.Data, error) {
 			identifierType = "Other"
 		}
 		if identifierType != "DOI" {
-			data.Identifiers = append(data.Identifiers, commonmeta.Identifier{
-				Identifier:     id,
-				IdentifierType: identifierType,
-			})
+			data.Identifiers = append(data.Identifiers, commonmeta.NewIdentifier(id, identifierType))
 		}
 	}
 
@@ -318,19 +300,19 @@ func Read(content Content) (commonmeta.Data, error) {
 		var publisher Publisher
 		var publisherName string
 		var err error
-		err = json.Unmarshal(content.Publisher, &publisher)
+		err = json.Unmarshal(content.Publisher, &publisher, jsonutils.External)
 		if err != nil {
-			err = json.Unmarshal(content.Publisher, &publisherName)
+			err = json.Unmarshal(content.Publisher, &publisherName, jsonutils.External)
 		}
 		if err != nil {
 			fmt.Println(2, err)
 		}
 		if publisher.Name != "" {
-			data.Publisher = commonmeta.Publisher{
+			data.Publisher = commonmeta.Organization{
 				Name: publisher.Name,
 			}
 		} else if publisherName != "" {
-			data.Publisher = commonmeta.Publisher{
+			data.Publisher = commonmeta.Organization{
 				Name: publisherName,
 			}
 		}
@@ -351,9 +333,7 @@ func Read(content Content) (commonmeta.Data, error) {
 		}
 	}
 
-	data.Titles = []commonmeta.Title{
-		{Title: utils.Sanitize(content.Title)},
-	}
+	data.Title = utils.Sanitize(content.Title)
 
 	url, err := utils.NormalizeURL(content.URL, true, false)
 	if err != nil {

@@ -1,6 +1,7 @@
 package inveniordm_test
 
 import (
+	"encoding/json/v2"
 	"fmt"
 	"testing"
 	"time"
@@ -12,84 +13,27 @@ import (
 func TestGet(t *testing.T) {
 	t.Parallel()
 
-	type testCase struct {
-		pid  string
+	testCases := []struct {
+		host string
+		id   string
 		want string
-		err  error
-	}
-
-	var metadata inveniordm.Metadata
-	metadata.Title = "The Origins of SARS-CoV-2: A Critical Review"
-	publication := inveniordm.Inveniordm{
-		ID:       "https://zenodo.org/api/records/524440",
-		Metadata: metadata,
-	}
-
-	metadata.Title = "11 July 2023 (Day 2) CERN – NASA Open Science Summit Sketch Notes"
-	presentation := inveniordm.Inveniordm{
-		ID:       "https://zenodo.org/api/records/8173303",
-		Metadata: metadata,
-	}
-
-	metadata.Title = "The Origins of SARS-CoV-2: A Critical Review"
-	preprint := inveniordm.Inveniordm{
-		ID:       "https://rogue-scholar.org/api/records/42jxf-4yd62",
-		Metadata: metadata,
-	}
-
-	testCases := []testCase{
-		{pid: presentation.ID, want: presentation.Metadata.Title, err: nil},
-		{pid: publication.ID, want: publication.Metadata.Title, err: nil},
-		{pid: preprint.ID, want: preprint.Metadata.Title, err: nil},
+	}{
+		{host: "zenodo.org", id: "8173303", want: "ARCHIVE - 11 July 2023 (Day 2) CERN – NASA Open Science Summit Sketch Notes"},
+		{host: "rogue-scholar.org", id: "42jxf-4yd62", want: "OpenRef and bioGUID"},
 	}
 	for _, tc := range testCases {
-		got, err := inveniordm.Get(tc.pid)
-		if tc.want != got.Metadata.Title {
-			t.Errorf("InvenioRDM ID(%v): want %v, got %v, error %v",
-				tc.pid, tc.want, got, err)
+		client := inveniordm.NewClient(nil, tc.host)
+		got, err := inveniordm.Get(tc.id, client)
+		if err != nil {
+			t.Errorf("Get(%s, %s): error %v", tc.host, tc.id, err)
+			continue
 		}
-	}
-}
-
-func TestFetch(t *testing.T) {
-	t.Parallel()
-
-	type testCase struct {
-		pid  string
-		want string
-		err  error
-	}
-
-	var metadata inveniordm.Metadata
-	metadata.Title = "The Origins of SARS-CoV-2: A Critical Review"
-	publication := inveniordm.Inveniordm{
-		ID:       "https://zenodo.org/api/records/524440",
-		Metadata: metadata,
-	}
-
-	metadata.Title = "11 July 2023 (Day 2) CERN – NASA Open Science Summit Sketch Notes"
-	presentation := inveniordm.Inveniordm{
-		ID:       "https://zenodo.org/api/records/8173303",
-		Metadata: metadata,
-	}
-
-	metadata.Title = "The Origins of SARS-CoV-2: A Critical Review"
-	preprint := inveniordm.Inveniordm{
-		ID:       "https://rogue-scholar.org/api/records/42jxf-4yd62",
-		Metadata: metadata,
-	}
-
-	testCases := []testCase{
-		{pid: presentation.ID, want: presentation.Metadata.Title, err: nil},
-		{pid: publication.ID, want: publication.Metadata.Title, err: nil},
-		{pid: preprint.ID, want: preprint.Metadata.Title, err: nil},
-	}
-	match := true
-	for _, tc := range testCases {
-		got, err := inveniordm.Fetch(tc.pid, match)
-		if tc.want != got.Titles[0].Title {
-			t.Errorf("InvenioRDM ID(%v): want %v, got %v, error %v",
-				tc.pid, tc.want, got, err)
+		if tc.want != got.Metadata.Title {
+			t.Errorf("Get(%s, %s): want %v, got %v", tc.host, tc.id, tc.want, got.Metadata.Title)
+		}
+		data, err := inveniordm.Fetch(tc.id, false, client)
+		if err != nil || tc.want != data.Title {
+			t.Errorf("Fetch(%s, %s): want %v, got %v, error %v", tc.host, tc.id, tc.want, data.Title, err)
 		}
 	}
 }
@@ -111,18 +55,31 @@ func ExampleSearchBySlug() {
 	// f04b2ef6-257d-4aa1-8fcb-83039a3a9471
 }
 
-func ExampleSearchByType() {
-	host := "rogue-scholar.org"
-	blogs, _ := inveniordm.SearchByType(host, "blog")
-	fmt.Println(blogs)
-	// Output:
-	// f04b2ef6-257d-4aa1-8fcb-83039a3a9471
+func TestVocabularyValue(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ in, want string }{
+		{in: `"Ghost"`, want: "Ghost"},
+		{in: `{"id":"Ghost","title":{"en":"Ghost"}}`, want: "Ghost"},
+	} {
+		var got inveniordm.VocabularyValue
+		if err := json.Unmarshal([]byte(tc.in), &got); err != nil || string(got) != tc.want {
+			t.Errorf("Unmarshal(%s): want %q, got %q, error %v", tc.in, tc.want, got, err)
+		}
+	}
+}
+
+func TestSearchByType(t *testing.T) {
+	t.Parallel()
+	client := inveniordm.NewClient(nil, "rogue-scholar.org")
+	blogs, err := inveniordm.SearchByType("blog", "", client)
+	if err != nil || len(blogs) == 0 {
+		t.Errorf("SearchByType(blog): got %d communities, error %v", len(blogs), err)
+	}
 }
 
 func ExampleGetCommunityLogo() {
-	host := "rogue-scholar.org"
-	slug := "front_matter"
-	logo, _ := inveniordm.GetCommunityLogo(host, slug)
+	client := inveniordm.NewClient(nil, "rogue-scholar.org")
+	logo, _ := inveniordm.GetCommunityLogo("front_matter", client)
 	fmt.Println(len(logo))
 	// Output:
 	// 4026

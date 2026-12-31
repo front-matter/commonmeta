@@ -650,12 +650,12 @@ var CRToCMMappings = map[string]string{
 	"component":           "Component",
 	"dissertation":        "Dissertation",
 	"peer_review":         "PeerReview",
-	"posted_content":      "Article",
+	"posted_content":      "Preprint",
 	"report-paper_title":  "Report",
 	"report-paper_series": "ReportSeries",
 	//"report-paper_content": "ReportComponent",
 	"standard_title":  "Standard",
-	"standard_series": "StandardSeries",
+	"standard_series": "Standard",
 	// "standard_content": "StandardComponent",
 	// "prepublication":
 }
@@ -675,11 +675,11 @@ var CRCitationToCMMappings = map[string]string{
 	"patent":                 "Patent",
 	"peer_review":            "PeerReview",
 	"preprint":               "Preprint",
-	"protocol":               "Protocol",
+	"protocol":               "Other",
 	"report":                 "Report",
 	"software":               "Software",
 	"standard":               "Standard",
-	"web_resource":           "Webpage",
+	"web_resource":           "WebPage",
 	"other":                  "Other",
 }
 
@@ -817,7 +817,7 @@ func Read(query Query) (commonmeta.Data, error) {
 
 	// fetch metadata depending on Crossref type (using the commonmeta vocabulary)
 	switch data.Type {
-	case "Article": // posted-content
+	case "Preprint": // posted-content
 		postedContent := meta.PostedContent
 		abstract = append(abstract, postedContent.Abstract...)
 		// archiveLocations not supported
@@ -995,12 +995,12 @@ func Read(query Query) (commonmeta.Data, error) {
 		s := slices.IndexFunc(customMetadata.Assertion, func(c Assertion) bool { return c.Name == "received" })
 		if s != -1 {
 			dateSubmitted := customMetadata.Assertion[s]
-			data.Date.Submitted = dateutils.ParseDate(dateSubmitted.Text)
+			data.Dates.Submitted = dateutils.ParseDate(dateSubmitted.Text)
 		}
 		a := slices.IndexFunc(customMetadata.Assertion, func(c Assertion) bool { return c.Name == "accepted" })
 		if a != -1 {
 			dateAccepted := customMetadata.Assertion[a]
-			data.Date.Accepted = dateutils.ParseDate(dateAccepted.Text)
+			data.Dates.Accepted = dateutils.ParseDate(dateAccepted.Text)
 		}
 	}
 
@@ -1033,14 +1033,13 @@ func Read(query Query) (commonmeta.Data, error) {
 	}
 
 	data.Container = commonmeta.Container{
-		Identifier:     identifier,
-		IdentifierType: identifierType,
-		Type:           containerType,
-		Title:          containerTitle,
-		Volume:         volume,
-		Issue:          issue,
-		FirstPage:      pages.FirstPage,
-		LastPage:       pages.LastPage,
+		Identifiers: commonmeta.ContainerIdentifiers(identifier, identifierType),
+		Type:        containerType,
+		Title:       containerTitle,
+		Volume:      volume,
+		Issue:       issue,
+		FirstPage:   pages.FirstPage,
+		LastPage:    pages.LastPage,
 	}
 
 	if len(contributors.PersonName) > 0 {
@@ -1056,7 +1055,7 @@ func Read(query Query) (commonmeta.Data, error) {
 		if i == -1 {
 			i = 0
 		}
-		data.Date.Published = dateutils.GetDateFromCrossrefParts(publicationDate[i].Year, publicationDate[i].Month, publicationDate[i].Day)
+		data.DatePublished = dateutils.GetDateFromCrossrefParts(publicationDate[i].Year, publicationDate[i].Month, publicationDate[i].Day)
 	}
 
 	if len(abstract) > 0 {
@@ -1070,11 +1069,9 @@ func Read(query Query) (commonmeta.Data, error) {
 			if t == "" {
 				t = "Abstract"
 			}
-			data.Descriptions = append(data.Descriptions, commonmeta.Description{
-				Description: utils.Sanitize(d),
-				Type:        t,
-			})
+			data.AddDescription(utils.Sanitize(d), t, "")
 		}
+		data.PromoteDescription()
 	}
 
 	if len(doiData.Collection.Item) > 0 {
@@ -1098,10 +1095,7 @@ func Read(query Query) (commonmeta.Data, error) {
 		data.FundingReferences = append(data.FundingReferences, fundingReferences...)
 	}
 
-	data.Identifiers = append(data.Identifiers, commonmeta.Identifier{
-		Identifier:     data.ID,
-		IdentifierType: "DOI",
-	})
+	data.Identifiers = append(data.Identifiers, commonmeta.NewIdentifier(data.ID, "DOI"))
 	if len(itemNumber.Text) > 0 {
 		identifier = itemNumber.Text
 		identifierType := "Other"
@@ -1110,6 +1104,9 @@ func Read(query Query) (commonmeta.Data, error) {
 			return strings.EqualFold(s, itemNumber.ItemNumberType)
 		}) {
 			identifierType = strings.ToUpper(itemNumber.ItemNumberType)
+			if identifierType == "ARXIV" {
+				identifierType = "arXiv"
+			}
 		}
 		if identifierType == "UUID" {
 			// workaround for UUID as Crossref item number can only be 32 characters long
@@ -1118,10 +1115,7 @@ func Read(query Query) (commonmeta.Data, error) {
 			}
 		}
 
-		data.Identifiers = append(data.Identifiers, commonmeta.Identifier{
-			Identifier:     identifier,
-			IdentifierType: identifierType,
-		})
+		data.Identifiers = append(data.Identifiers, commonmeta.NewIdentifier(identifier, identifierType))
 	}
 
 	data.Language = language
@@ -1150,25 +1144,21 @@ func Read(query Query) (commonmeta.Data, error) {
 
 	data.Provider = "Crossref"
 
-	var publisherID, publisherName string
+	var publisherName string
 	for _, v := range query.CRMItem {
-		if v.Name == "member-id" {
-			memberID := v.Text
-			publisherID = "https://api.crossref.org/members/" + memberID
-		} else if v.Name == "publisher-name" {
+		if v.Name == "publisher-name" {
 			publisherName = v.Text
 			// } else if v.Name == "created" {
-			// 	data.Date.Created = v.Text
+			// 	data.Dates.Created = v.Text
 		} else if v.Name == "last-update" {
-			data.Date.Updated = v.Text
+			data.DateUpdated = v.Text
 		}
 	}
-	data.Publisher = commonmeta.Publisher{
-		ID:   publisherID,
+	data.Publisher = commonmeta.Organization{
 		Name: publisherName,
 	}
 	// workaround until Crossref supports BlogPost as posted-content type
-	if data.Type == "Article" && data.Publisher.Name == "Front Matter" {
+	if data.Type == "Preprint" && data.Publisher.Name == "Front Matter" {
 		data.Type = "BlogPost"
 	}
 
@@ -1179,13 +1169,15 @@ func Read(query Query) (commonmeta.Data, error) {
 				id = doiutils.NormalizeDOI(v.DOI.Text)
 			}
 			if id != "" {
+				text := v.UnstructedCitation
+				if text == "" {
+					text = commonmeta.FormatReference(v.ArticleTitle, v.CYear)
+				}
 				reference := commonmeta.Reference{
-					Key:             v.Key,
-					ID:              id,
-					Type:            v.Type,
-					Title:           v.ArticleTitle,
-					PublicationYear: v.CYear,
-					Unstructured:    v.UnstructedCitation,
+					Key:       v.Key,
+					ID:        id,
+					Type:      CRCitationToCMMappings[v.Type],
+					Reference: text,
 				}
 				containsKey := slices.ContainsFunc(data.References, func(e commonmeta.Reference) bool {
 					return e.Key != "" && e.Key == reference.Key
@@ -1230,23 +1222,18 @@ func Read(query Query) (commonmeta.Data, error) {
 			data.Relations = append(data.Relations, relation)
 		}
 	}
-	if data.Container.IdentifierType == "ISSN" {
+	if issn := data.Container.Identifier("ISSN"); issn != "" {
 		data.Relations = append(data.Relations, commonmeta.Relation{
-			ID:   utils.ISSNAsURL(data.Container.Identifier),
+			ID:   utils.ISSNAsURL(issn),
 			Type: "IsPartOf",
 		})
 	}
 
 	if titles.Title != "" {
-		data.Titles = append(data.Titles, commonmeta.Title{
-			Title: titles.Title,
-		})
+		data.AddTitle(titles.Title, "", "")
 	}
 	if titles.Subtitle != "" {
-		data.Titles = append(data.Titles, commonmeta.Title{
-			Title: titles.Subtitle,
-			Type:  "Subtitle",
-		})
+		data.AddTitle(titles.Subtitle, "Subtitle", "")
 	}
 	// if titles.OriginalLanguageTitle.Text != "" {
 	// 	data.Titles = append(data.Titles, commonmeta.Title{
@@ -1383,7 +1370,7 @@ func GetContributors(contrib Contributors) ([]commonmeta.Contributor, error) {
 			}
 			Type := "Person"
 			if v.Affiliations != nil || v.Affiliation != "" {
-				var affiliations []*commonmeta.Affiliation
+				var affiliations []commonmeta.Affiliation
 				if v.Affiliations != nil {
 					for _, i := range v.Affiliations.Institution {
 						var ID string
@@ -1394,35 +1381,15 @@ func GetContributors(contrib Contributors) ([]commonmeta.Contributor, error) {
 						if err != nil {
 							fmt.Println("error mapping ROR:", err)
 						}
-						affiliations = append(affiliations, &commonmeta.Affiliation{
-							ID:   ID,
-							Name: name,
-						})
+						affiliations = append(affiliations, commonmeta.NewAffiliation(ID, name, ""))
 					}
 				} else if v.Affiliation != "" {
-					affiliations = append(affiliations, &commonmeta.Affiliation{
-						Name: v.Affiliation,
-					})
+					affiliations = append(affiliations, commonmeta.NewAffiliation("", v.Affiliation, ""))
 				}
-				contributor := commonmeta.Contributor{
-					ID:               ID,
-					Type:             Type,
-					GivenName:        v.GivenName,
-					FamilyName:       v.Surname,
-					Name:             "",
-					ContributorRoles: []string{"Author"},
-					Affiliations:     affiliations,
-				}
+				contributor := commonmeta.NewContributor(Type, ID, v.GivenName, v.Surname, "", affiliations, "Author")
 				contributors = append(contributors, contributor)
 			} else {
-				contributor := commonmeta.Contributor{
-					ID:               ID,
-					Type:             Type,
-					GivenName:        v.GivenName,
-					FamilyName:       v.Surname,
-					Name:             "",
-					ContributorRoles: []string{"Author"},
-				}
+				contributor := commonmeta.NewContributor(Type, ID, v.GivenName, v.Surname, "", nil, "Author")
 				contributors = append(contributors, contributor)
 			}
 		}
@@ -1440,7 +1407,7 @@ func GetFundingReferences(fundref Program) ([]commonmeta.FundingReference, error
 		}
 	}
 
-	var funderName, funderIdentifier, funderIdentifierType string
+	var funderName, funderIdentifier string
 	for _, fundgroup := range fundGroups {
 		var awardNumbers []Assertion
 		for _, awardNumber := range fundgroup.Assertion {
@@ -1454,7 +1421,6 @@ func GetFundingReferences(fundref Program) ([]commonmeta.FundingReference, error
 					for _, a := range v.Assertion {
 						if a.Name == "funder_identifier" {
 							if a.Provider == "crossref" {
-								funderIdentifierType = "Crossref Funder ID"
 								funderIdentifier = doiutils.NormalizeDOI("10.13039/" + a.Text)
 							} else {
 								funderIdentifier = doiutils.NormalizeDOI(a.Text)
@@ -1470,19 +1436,17 @@ func GetFundingReferences(fundref Program) ([]commonmeta.FundingReference, error
 			if len(awardNumbers) > 0 {
 				for _, awardNumber := range awardNumbers {
 					fundingReference := commonmeta.FundingReference{
-						FunderIdentifier:     funderIdentifier,
-						FunderIdentifierType: funderIdentifierType,
-						FunderName:           funderName,
-						AwardNumber:          awardNumber.Text,
+						FunderID:    funderIdentifier,
+						FunderName:  funderName,
+						GrantNumber: awardNumber.Text,
 					}
 					fundingReferences = append(fundingReferences, fundingReference)
 				}
 			} else {
 				// no award numbers
 				fundingReference := commonmeta.FundingReference{
-					FunderIdentifier:     funderIdentifier,
-					FunderIdentifierType: funderIdentifierType,
-					FunderName:           funderName,
+					FunderID:   funderIdentifier,
+					FunderName: funderName,
 				}
 				fundingReferences = append(fundingReferences, fundingReference)
 			}
@@ -1546,7 +1510,7 @@ func (q Query) Type() string {
 	case "peer_review":
 		return "PeerReview"
 	case "posted_content":
-		return "Article"
+		return "Preprint"
 	case "report-paper_content":
 		return "ReportComponent"
 	case "report-paper_series":

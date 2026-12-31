@@ -1,7 +1,7 @@
 package csl
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"fmt"
 	"slices"
 	"strings"
@@ -13,7 +13,7 @@ import (
 )
 
 var CMToCSLMappings = map[string]string{
-	"Article":               "article",
+	"Preprint":              "article",
 	"JournalArticle":        "article-journal",
 	"BlogPost":              "post-weblog",
 	"Book":                  "book",
@@ -68,23 +68,21 @@ func Convert(data commonmeta.Data) (CSL, error) {
 	}
 	csl.Language = data.Language
 	csl.Page = data.Container.Pages()
-	if len(data.Titles) > 0 {
-		csl.Title = data.Titles[0].Title
-	}
+	csl.Title = data.Title
 	csl.URL = data.URL
 	csl.Volume = data.Container.Volume
 	if len(data.Contributors) > 0 {
 		var author Author
 		for _, contributor := range data.Contributors {
-			if slices.Contains(contributor.ContributorRoles, "Author") {
-				if contributor.FamilyName != "" {
+			if slices.Contains(contributor.Roles, "Author") {
+				if contributor.FamilyName() != "" {
 					author = Author{
-						Given:  contributor.GivenName,
-						Family: contributor.FamilyName,
+						Given:  contributor.GivenName(),
+						Family: contributor.FamilyName(),
 					}
 				} else {
 					author = Author{
-						Literal: contributor.Name,
+						Literal: contributor.Name(),
 					}
 
 				}
@@ -93,19 +91,17 @@ func Convert(data commonmeta.Data) (CSL, error) {
 		}
 	}
 
-	if data.Date.Published != "" {
-		csl.Issued.DateAsParts = dateutils.GetDateParts(data.Date.Published)
+	if data.DatePublished != "" {
+		csl.Issued.DateAsParts = dateutils.GetDateParts(data.DatePublished)
 	}
-	if data.Date.Submitted != "" {
-		csl.Submitted.DateAsParts = dateutils.GetDateParts(data.Date.Submitted)
+	if data.Dates.Submitted != "" {
+		csl.Submitted.DateAsParts = dateutils.GetDateParts(data.Dates.Submitted)
 	}
-	if data.Date.Accessed != "" {
-		csl.Accessed.DateAsParts = dateutils.GetDateParts(data.Date.Accessed)
+	if data.Dates.Accessed != "" {
+		csl.Accessed.DateAsParts = dateutils.GetDateParts(data.Dates.Accessed)
 	}
 
-	if len(data.Descriptions) > 0 {
-		csl.Abstract = data.Descriptions[0].Description
-	}
+	csl.Abstract = data.Description
 	csl.Publisher = data.Publisher.Name
 	csl.Version = data.Version
 

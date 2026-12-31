@@ -4,10 +4,9 @@ Copyright © 2024-2025 Front Matter <info@front-matter.io>
 package cmd
 
 import (
-	"bytes"
-	"encoding/json"
 	"fmt"
 
+	"github.com/front-matter/commonmeta/jsonutils"
 	"github.com/front-matter/commonmeta/ror"
 	"github.com/spf13/cobra"
 )
@@ -61,9 +60,11 @@ var matchCmd = &cobra.Command{
 			cmd.Println(string(output))
 		} else if to == "ror" {
 			output, err = ror.Write(orgdata)
-			var out bytes.Buffer
-			json.Indent(&out, output, "", "  ")
-			cmd.Println(out.String())
+			out, indentErr := jsonutils.Indent(output)
+			if indentErr != nil {
+				cmd.PrintErrln(indentErr)
+			}
+			cmd.Println(string(out))
 		}
 
 		if err != nil {

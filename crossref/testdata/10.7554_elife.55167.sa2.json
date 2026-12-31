@@ -3,118 +3,139 @@
   "type": "PeerReview",
   "contributors": [
     {
-      "id": "https://orcid.org/0000-0002-5286-4375",
       "type": "Person",
-      "contributorRoles": ["Author"],
-      "givenName": "Jeremy",
-      "familyName": "Magland",
-      "affiliations": [
-        {
-          "name": "Center for Computational Mathematics, Flatiron Institute"
-        }
+      "person": {
+        "id": "https://orcid.org/0000-0002-5286-4375",
+        "given_name": "Jeremy",
+        "family_name": "Magland",
+        "affiliations": [
+          {
+            "name": "Center for Computational Mathematics, Flatiron Institute"
+          }
+        ]
+      },
+      "roles": [
+        "Author"
       ]
     },
     {
       "type": "Person",
-      "contributorRoles": ["Author"],
-      "givenName": "James J",
-      "familyName": "Jun",
-      "affiliations": [
-        {
-          "name": "Center for Computational Mathematics, Flatiron Institute"
-        }
-      ]
-    },
-    {
-      "id": "https://orcid.org/0000-0002-2642-603X",
-      "type": "Person",
-      "contributorRoles": ["Author"],
-      "givenName": "Elizabeth",
-      "familyName": "Lovero",
-      "affiliations": [
-        {
-          "name": "Scientific Computing Core, Flatiron Institute"
-        }
-      ]
-    },
-    {
-      "id": "https://orcid.org/0000-0002-4997-4063",
-      "type": "Person",
-      "contributorRoles": ["Author"],
-      "givenName": "Alexander J",
-      "familyName": "Morley",
-      "affiliations": [
-        {
-          "name": "Medical Research Council Brain Network Dynamics Unit, University of Oxford"
-        }
-      ]
-    },
-    {
-      "id": "https://orcid.org/0000-0002-2023-1653",
-      "type": "Person",
-      "contributorRoles": ["Author"],
-      "givenName": "Cole Lincoln",
-      "familyName": "Hurwitz",
-      "affiliations": [
-        {
-          "name": "Institute for Adaptive and Neural Computation Informatics, University of Edinburgh"
-        }
+      "person": {
+        "given_name": "James J",
+        "family_name": "Jun",
+        "affiliations": [
+          {
+            "name": "Center for Computational Mathematics, Flatiron Institute"
+          }
+        ]
+      },
+      "roles": [
+        "Author"
       ]
     },
     {
       "type": "Person",
-      "contributorRoles": ["Author"],
-      "givenName": "Alessio Paolo",
-      "familyName": "Buccino",
-      "affiliations": [
-        {
-          "name": "Centre for IntegrativeNeuroplasticity (CINPLA), University of Oslo"
-        }
+      "person": {
+        "id": "https://orcid.org/0000-0002-2642-603X",
+        "given_name": "Elizabeth",
+        "family_name": "Lovero",
+        "affiliations": [
+          {
+            "name": "Scientific Computing Core, Flatiron Institute"
+          }
+        ]
+      },
+      "roles": [
+        "Author"
       ]
     },
     {
       "type": "Person",
-      "contributorRoles": ["Author"],
-      "givenName": "Samuel",
-      "familyName": "Garcia",
-      "affiliations": [
-        {
-          "name": "Centre de Recherche en Neuroscience de Lyon, Université de Lyon"
-        }
+      "person": {
+        "id": "https://orcid.org/0000-0002-4997-4063",
+        "given_name": "Alexander J",
+        "family_name": "Morley",
+        "affiliations": [
+          {
+            "name": "Medical Research Council Brain Network Dynamics Unit, University of Oxford"
+          }
+        ]
+      },
+      "roles": [
+        "Author"
       ]
     },
     {
       "type": "Person",
-      "contributorRoles": ["Author"],
-      "givenName": "Alex H",
-      "familyName": "Barnett",
-      "affiliations": [
-        {
-          "name": "Center for Computational Mathematics, Flatiron Institute"
-        }
+      "person": {
+        "id": "https://orcid.org/0000-0002-2023-1653",
+        "given_name": "Cole Lincoln",
+        "family_name": "Hurwitz",
+        "affiliations": [
+          {
+            "name": "Institute for Adaptive and Neural Computation Informatics, University of Edinburgh"
+          }
+        ]
+      },
+      "roles": [
+        "Author"
+      ]
+    },
+    {
+      "type": "Person",
+      "person": {
+        "given_name": "Alessio Paolo",
+        "family_name": "Buccino",
+        "affiliations": [
+          {
+            "name": "Centre for IntegrativeNeuroplasticity (CINPLA), University of Oslo"
+          }
+        ]
+      },
+      "roles": [
+        "Author"
+      ]
+    },
+    {
+      "type": "Person",
+      "person": {
+        "given_name": "Samuel",
+        "family_name": "Garcia",
+        "affiliations": [
+          {
+            "name": "Centre de Recherche en Neuroscience de Lyon, Université de Lyon"
+          }
+        ]
+      },
+      "roles": [
+        "Author"
+      ]
+    },
+    {
+      "type": "Person",
+      "person": {
+        "given_name": "Alex H",
+        "family_name": "Barnett",
+        "affiliations": [
+          {
+            "name": "Center for Computational Mathematics, Flatiron Institute"
+          }
+        ]
+      },
+      "roles": [
+        "Author"
       ]
     }
   ],
-  "date": { "published": "2020-04-29" },
-  "identifiers": [
-    {
-      "identifier": "https://doi.org/10.7554/elife.55167.sa2",
-      "identifierType": "DOI"
-    }
-  ],
+  "date_published": "2020-04-29",
   "license": {
     "id": "CC-BY-4.0",
     "url": "https://creativecommons.org/licenses/by/4.0/legalcode"
   },
   "provider": "Crossref",
   "publisher": {
-    "id": "https://api.crossref.org/members/4374",
     "name": "eLife Sciences Publications, Ltd"
   },
-  "titles": [
-    {
-      "title": "Author response: SpikeForest, reproducible web-facing ground-truth validation of automated neural spike sorters"
-    }
-  ],
+  "title": "Author response: SpikeForest, reproducible web-facing ground-truth validation of automated neural spike sorters",
   "url": "https://elifesciences.org/articles/55167v1/peer-reviews"
 }

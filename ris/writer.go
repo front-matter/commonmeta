@@ -1,7 +1,7 @@
 package ris
 
 var CMToRISMappings = map[string]string{
-	"Article":               "JOUR",
+	"Preprint":              "JOUR",
 	"Audiovisual":           "VIDEO",
 	"Book":                  "BOOK",
 	"BookChapter":           "CHAP",

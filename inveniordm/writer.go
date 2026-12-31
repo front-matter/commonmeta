@@ -3,7 +3,7 @@ package inveniordm
 import (
 	"bytes"
 	"embed"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -16,6 +16,7 @@ import (
 	"github.com/front-matter/commonmeta/commonmeta"
 	"github.com/front-matter/commonmeta/dateutils"
 	"github.com/front-matter/commonmeta/doiutils"
+	"github.com/front-matter/commonmeta/jsonutils"
 	"github.com/front-matter/commonmeta/roguescholar"
 	"github.com/front-matter/commonmeta/ror"
 	"github.com/front-matter/commonmeta/schemautils"
@@ -57,25 +58,23 @@ func Convert(data commonmeta.Data, fromHost string) (Inveniordm, error) {
 	inveniordm.Metadata.ResourceType = ResourceType{
 		ID: resourceType,
 	}
-	if len(data.Titles) > 0 {
-		inveniordm.Metadata.Title = data.Titles[0].Title
-	}
+	inveniordm.Metadata.Title = data.Title
 	if inveniordm.Metadata.Title == "" {
 		inveniordm.Metadata.Title = "No title"
 	}
-	if len(data.Date.Published) >= 4 {
-		inveniordm.Metadata.PublicationDate = dateutils.ParseDate(data.Date.Published)
-	} else if len(data.Date.Available) >= 4 {
-		inveniordm.Metadata.PublicationDate = dateutils.ParseDate(data.Date.Available)
-	} else if len(data.Date.Created) >= 4 {
-		inveniordm.Metadata.PublicationDate = dateutils.ParseDate(data.Date.Created)
+	if len(data.DatePublished) >= 4 {
+		inveniordm.Metadata.PublicationDate = dateutils.ParseDate(data.DatePublished)
+	} else if len(data.Dates.Available) >= 4 {
+		inveniordm.Metadata.PublicationDate = dateutils.ParseDate(data.Dates.Available)
+	} else if len(data.Dates.Created) >= 4 {
+		inveniordm.Metadata.PublicationDate = dateutils.ParseDate(data.Dates.Created)
 	}
 
 	if len(data.Contributors) > 0 {
 		for _, v := range data.Contributors {
 			var identifiers []Identifier
-			if v.ID != "" {
-				id, ok := utils.ValidateORCID(v.ID)
+			if v.ID() != "" {
+				id, ok := utils.ValidateORCID(v.ID())
 				if ok {
 					Identifier := Identifier{
 						Identifier: id,
@@ -85,8 +84,8 @@ func Convert(data commonmeta.Data, fromHost string) (Inveniordm, error) {
 				}
 			}
 			var affiliations []Affiliation
-			for _, a := range v.Affiliations {
-				id, _ := utils.ValidateROR(a.ID)
+			for _, a := range v.Affiliations() {
+				id, _ := utils.ValidateROR(a.Identifier)
 				affiliation := Affiliation{
 					ID:   id,
 					Name: a.Name,
@@ -98,11 +97,11 @@ func Convert(data commonmeta.Data, fromHost string) (Inveniordm, error) {
 					affiliations = append(affiliations, affiliation)
 				}
 			}
-			if slices.Contains(v.ContributorRoles, "Author") {
+			if slices.Contains(v.Roles, "Author") {
 				personOrOrg := PersonOrOrg{
-					Name:        v.Name,
-					GivenName:   v.GivenName,
-					FamilyName:  v.FamilyName,
+					Name:        v.Name(),
+					GivenName:   v.GivenName(),
+					FamilyName:  v.FamilyName(),
 					Type:        strings.ToLower(v.Type + "al"),
 					Identifiers: identifiers,
 				}
@@ -133,7 +132,7 @@ func Convert(data commonmeta.Data, fromHost string) (Inveniordm, error) {
 		inveniordm.CustomFields.Journal.Title = data.Container.Title
 	}
 	if data.Container.Platform != "" {
-		inveniordm.CustomFields.Generator = data.Container.Platform
+		inveniordm.CustomFields.Generator = VocabularyValue(data.Container.Platform)
 	}
 	if data.Container.Volume != "" {
 		inveniordm.CustomFields.Journal.Volume = data.Container.Volume
@@ -144,17 +143,20 @@ func Convert(data commonmeta.Data, fromHost string) (Inveniordm, error) {
 	if data.Container.FirstPage != "" {
 		inveniordm.CustomFields.Journal.Pages = data.Container.Pages()
 	}
-	if data.Container.Identifier != "" && data.Container.IdentifierType == "ISSN" {
-		inveniordm.CustomFields.Journal.ISSN = data.Container.Identifier
+	if issn := data.Container.Identifier("ISSN"); issn != "" {
+		inveniordm.CustomFields.Journal.ISSN = issn
 	}
 
 	// optional custom fields
-	inveniordm.CustomFields.ContentHTML = data.ContentHTML
-	inveniordm.CustomFields.FeatureImage = data.FeatureImage
+	inveniordm.CustomFields.ContentHTML = data.Content
+	inveniordm.CustomFields.FeatureImage = data.Image
 
 	if len(data.Identifiers) > 0 {
 		for _, v := range data.Identifiers {
-			scheme := CMToInvenioIdentifierMappings[v.IdentifierType]
+			scheme := CMToInvenioIdentifierMappings[v.Kind()]
+			if scheme == "" {
+				scheme = CMToInvenioIdentifierMappings[v.IdentifierType]
+			}
 			if scheme == "" || (v.Identifier == data.ID && scheme == "doi") {
 				continue
 			}
@@ -175,38 +177,36 @@ func Convert(data commonmeta.Data, fromHost string) (Inveniordm, error) {
 		inveniordm.Metadata.Identifiers = append(inveniordm.Metadata.Identifiers, identifier)
 	}
 
-	// using JSON to iterate over data.Date struct
-	var dates map[string]interface{}
-	d, _ := json.Marshal(data.Date)
-	json.Unmarshal(d, &dates)
-	for t, d := range dates {
-		if d != "" {
-			date := fmt.Sprintf("%v", d)
-			id := strings.ToLower(t)
-			if id == "published" {
-				id = "issued"
-			} else if id == "accessed" {
-				id = "other"
-			}
+	for _, v := range []struct{ id, date string }{
+		{"issued", data.DatePublished},
+		{"updated", data.DateUpdated},
+		{"created", data.Dates.Created},
+		{"submitted", data.Dates.Submitted},
+		{"accepted", data.Dates.Accepted},
+		{"other", data.Dates.Accessed},
+		{"available", data.Dates.Available},
+		{"copyrighted", data.Dates.Copyrighted},
+		{"collected", data.Dates.Collected},
+		{"valid", data.Dates.Valid},
+		{"withdrawn", data.Dates.Withdrawn},
+		{"other", data.Dates.Other},
+	} {
+		if v.date != "" {
 			inveniordm.Metadata.Dates = append(inveniordm.Metadata.Dates, Date{
-				Date: date,
-				Type: Type{
-					ID: id,
-				},
+				Date: v.date,
+				Type: Type{ID: v.id},
 			})
 		}
 	}
 
-	if len(data.Descriptions) > 0 {
-		inveniordm.Metadata.Description = data.Descriptions[0].Description
-	}
+	inveniordm.Metadata.Description = data.Description
 
 	if len(data.FundingReferences) > 0 {
 		for _, v := range data.FundingReferences {
-			id, identifierType := utils.ValidateID(v.FunderIdentifier)
+			id, identifierType := utils.ValidateID(v.FunderID)
 			// convert Open Funder Registry DOI to ROR
 			if identifierType == "Crossref Funder ID" {
-				r, _ := ror.Fetch(v.FunderIdentifier)
+				r, _ := ror.Fetch(v.FunderID)
 				id = r.ID
 			}
 			if id != "" {
@@ -219,9 +219,9 @@ func Convert(data commonmeta.Data, fromHost string) (Inveniordm, error) {
 			var award Award
 			// first check if award number is in the awards vocabulary
 			for _, a := range awardsVocabulary {
-				if a.ID == v.AwardNumber {
+				if a.ID == v.GrantNumber {
 					award = Award{
-						Number: v.AwardNumber,
+						Number: v.GrantNumber,
 						Title: AwardTitle{
 							En: a.Title.En,
 						},
@@ -240,21 +240,21 @@ func Convert(data commonmeta.Data, fromHost string) (Inveniordm, error) {
 					// }
 				}
 			}
-			if award.Number == "" && v.AwardNumber != "" {
+			if award.Number == "" && v.GrantNumber != "" {
 				award = Award{
-					Number: v.AwardNumber,
+					Number: v.GrantNumber,
 				}
-				if v.AwardTitle != "" {
+				if v.GrantTitle != "" {
 					award.Title = AwardTitle{
-						En: v.AwardTitle,
+						En: v.GrantTitle,
 					}
 				} else {
 					award.Title = AwardTitle{
 						En: "No title",
 					}
 				}
-				if v.AwardURI != "" {
-					id, identifierType := utils.ValidateID(v.AwardURI)
+				if v.GrantID != "" {
+					id, identifierType := utils.ValidateID(v.GrantID)
 					if id != "" && identifierType != "" {
 						identifier := Identifier{
 							Identifier: id,
@@ -326,17 +326,9 @@ func Convert(data commonmeta.Data, fromHost string) (Inveniordm, error) {
 		for _, v := range data.References {
 			id, identifierType := utils.ValidateID(v.ID)
 			scheme := CMToInvenioIdentifierMappings[identifierType]
-			unstructured := v.Unstructured
+			unstructured := v.Reference
 			if unstructured == "" {
-				// use title as unstructured reference
-				if v.Title != "" {
-					unstructured = v.Title
-				} else {
-					unstructured = "Unknown title"
-				}
-				if v.PublicationYear != "" {
-					unstructured += " (" + v.PublicationYear + ")."
-				}
+				unstructured = "Unknown title"
 			} else {
 				if v.ID != "" {
 					// remove duplicate ID from unstructured reference
@@ -464,7 +456,7 @@ func Upsert(record commonmeta.APIResponse, fromHost string, apiKey string, legac
 	// remove InvenioRDM rid after storing it
 	for i := len(data.Identifiers) - 1; i >= 0; i-- {
 		v := data.Identifiers[i]
-		if v.IdentifierType == "RID" && v.Identifier != "" {
+		if v.Kind() == "RID" && v.Identifier != "" {
 			record.ID = v.Identifier
 			data.Identifiers = slices.Delete(data.Identifiers, i, i+1)
 		} else if v.IdentifierType == "UUID" && v.Identifier != "" {
@@ -616,7 +608,7 @@ func CreateDraftRecord(record commonmeta.APIResponse, apiKey string, inveniordm 
 		record.Status = "failed_create_draft"
 		return record, errors.New("failed to create draft record:" + string(body))
 	}
-	err = json.Unmarshal(body, &response)
+	err = json.Unmarshal(body, &response, jsonutils.External)
 	if err != nil {
 		return record, err
 	}
@@ -651,7 +643,7 @@ func EditPublishedRecord(record commonmeta.APIResponse, apiKey string, client *I
 	}
 	defer resp.Body.Close()
 	body, _ := io.ReadAll(resp.Body)
-	err = json.Unmarshal(body, &response)
+	err = json.Unmarshal(body, &response, jsonutils.External)
 	if err != nil {
 		return record, err
 	}
@@ -684,11 +676,11 @@ func UpdateDraftRecord(record commonmeta.APIResponse, apiKey string, inveniordm 
 	}
 	defer resp.Body.Close()
 	body, _ := io.ReadAll(resp.Body)
-	err = json.Unmarshal(body, &response)
+	err = json.Unmarshal(body, &response, jsonutils.External)
 	if err != nil {
 		return record, err
 	}
-	err = json.Unmarshal(body, &response)
+	err = json.Unmarshal(body, &response, jsonutils.External)
 	if err != nil {
 		return record, err
 	}
@@ -721,7 +713,7 @@ func PublishDraftRecord(record commonmeta.APIResponse, apiKey string, client *In
 		fmt.Println(string(body), record)
 		return record, err
 	}
-	err = json.Unmarshal(body, &response)
+	err = json.Unmarshal(body, &response, jsonutils.External)
 	if err != nil {
 		return record, err
 	}
@@ -760,8 +752,8 @@ func CreateSubjectCommunities(apiKey string, client *InvenioRDMClient) ([]byte, 
 	var err error
 	var output []byte
 
-	for slug := range commonmeta.FOSKeyMappings {
-		title := commonmeta.FOSKeyMappings[slug]
+	for slug := range commonmeta.SubfieldKeyMappings {
+		title := commonmeta.SubfieldKeyMappings[slug]
 		community := Community{
 			Access: &CommunityAccess{
 				Visibility:   "public",
@@ -769,13 +761,17 @@ func CreateSubjectCommunities(apiKey string, client *InvenioRDMClient) ([]byte, 
 				RecordPolicy: "open",
 				ReviewPolicy: "open",
 			},
-			Slug: utils.StringToSlug(slug),
+			Slug: slug,
 			Metadata: CommunityMetadata{
 				Title:       title,
-				Description: title + " subject area.",
+				Description: "",
 				Type: Type{
 					ID: "subject",
 				},
+				Website: "https://openalex.org/subfields/" + slug,
+			},
+			Children: Children{
+				Allow: true,
 			},
 		}
 		id, err = UpsertCommunity(community, apiKey, client)
@@ -914,7 +910,7 @@ func CreateCommunity(community Community, client *InvenioRDMClient, apiKey strin
 	if resp.StatusCode != 201 {
 		return "", fmt.Errorf("failed to create community: %s", string(body))
 	}
-	err = json.Unmarshal(body, &response)
+	err = json.Unmarshal(body, &response, jsonutils.External)
 	if err != nil {
 		return "", err
 	}
@@ -954,7 +950,7 @@ func UpdateCommunity(community Community, client *InvenioRDMClient, apiKey strin
 	if resp.StatusCode != 200 {
 		return "", fmt.Errorf("failed to update community: %s", string(body))
 	}
-	err = json.Unmarshal(body, &response)
+	err = json.Unmarshal(body, &response, jsonutils.External)
 	if err != nil {
 		return "", err
 	}
@@ -980,7 +976,28 @@ func AddRecordToCommunity(record commonmeta.APIResponse, client *InvenioRDMClien
 	}
 	defer resp.Body.Close()
 	body, _ := io.ReadAll(resp.Body)
-	err = json.Unmarshal(body, &response)
+	err = json.Unmarshal(body, &response, jsonutils.External)
 	record.Status = "added_to_community"
 	return record, err
+}
+
+// DeleteRecordFromCommunity removes a record from an InvenioRDM community.
+func DeleteRecordFromCommunity(record commonmeta.APIResponse, client *InvenioRDMClient, apiKey string, communityID string) (commonmeta.APIResponse, error) {
+	requestURL := fmt.Sprintf("https://%s/api/records/%s/communities/%s", client.Host, record.ID, communityID)
+	req, _ := http.NewRequest(http.MethodDelete, requestURL, nil)
+	req.Header = http.Header{
+		"Content-Type":  {"application/json"},
+		"Authorization": {"Bearer " + apiKey},
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return record, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != 204 {
+		body, _ := io.ReadAll(resp.Body)
+		return record, fmt.Errorf("failed to remove record from community (status %d): %s", resp.StatusCode, string(body))
+	}
+	record.Status = "removed_from_community"
+	return record, nil
 }

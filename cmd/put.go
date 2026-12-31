@@ -4,8 +4,7 @@ Copyright © 2024-2025 Front Matter <info@front-matter.io>
 package cmd
 
 import (
-	"bytes"
-	"encoding/json"
+	"encoding/json/v2"
 	"fmt"
 	"os"
 	"time"
@@ -15,7 +14,7 @@ import (
 	"github.com/front-matter/commonmeta/csl"
 	"github.com/front-matter/commonmeta/datacite"
 	"github.com/front-matter/commonmeta/inveniordm"
-	"github.com/front-matter/commonmeta/jsonfeed"
+	"github.com/front-matter/commonmeta/jsonutils"
 	"github.com/front-matter/commonmeta/schemaorg"
 	"github.com/front-matter/commonmeta/utils"
 	"golang.org/x/time/rate"
@@ -90,8 +89,6 @@ commonmeta put 10.5555/12345678 -f crossref -t inveniordm -h rogue-scholar.org -
 				rl := rate.NewLimiter(rate.Every(10*time.Second), 100)
 				client := inveniordm.NewClient(rl, fromHost)
 				data, err = inveniordm.Fetch(id, match, client)
-			case "jsonfeed":
-				data, err = jsonfeed.Fetch(id)
 			case "schemaorg":
 				data, err = schemaorg.Fetch(id, match)
 			default:
@@ -169,14 +166,16 @@ commonmeta put 10.5555/12345678 -f crossref -t inveniordm -h rogue-scholar.org -
 		}
 
 		var output []byte
-		var out bytes.Buffer
 		output, err = json.Marshal(record)
 		if err != nil {
 			cmd.PrintErr(err)
 		}
 
-		json.Indent(&out, output, "", "  ")
-		cmd.Println(out.String())
+		out, indentErr := jsonutils.Indent(output)
+		if indentErr != nil {
+			cmd.PrintErrln(indentErr)
+		}
+		cmd.Println(string(out))
 
 		if err != nil {
 			cmd.PrintErr(err)

@@ -2,7 +2,7 @@
 package openalex
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -14,6 +14,7 @@ import (
 
 	"github.com/front-matter/commonmeta/commonmeta"
 	"github.com/front-matter/commonmeta/doiutils"
+	"github.com/front-matter/commonmeta/jsonutils"
 	"github.com/front-matter/commonmeta/spdx"
 	"github.com/front-matter/commonmeta/utils"
 )
@@ -34,24 +35,24 @@ func NewReader(email string) *Reader {
 
 // OAToCMMappings maps OpenAlex types to Commonmeta types
 var OAToCMMappings = map[string]string{
-	"article":                 "Article",
+	"article":                 "JournalArticle",
 	"book":                    "Book",
 	"book-chapter":            "BookChapter",
 	"dataset":                 "Dataset",
 	"dissertation":            "Dissertation",
 	"editorial":               "Document",
-	"erratum":                 "Other",
+	"erratum":                 "Erratum",
 	"grant":                   "Grant",
-	"letter":                  "Article",
+	"letter":                  "JournalArticle",
 	"libguides":               "InteractiveResource",
 	"other":                   "Other",
 	"paratext":                "Component",
 	"peer-review":             "PeerReview",
-	"preprint":                "Article",
-	"reference-entry":         "Other",
+	"preprint":                "Preprint",
+	"reference-entry":         "Entry",
 	"report":                  "Report",
-	"retraction":              "Other",
-	"review":                  "Article",
+	"retraction":              "Retraction",
+	"review":                  "JournalArticle",
 	"standard":                "Standard",
 	"supplementary-materials": "Component",
 }
@@ -60,11 +61,11 @@ var OAToCMMappings = map[string]string{
 var OpenAlexContainerTypes = map[string]string{
 	"journal":       "Journal",
 	"proceedings":   "Proceedings",
-	"reference":     "Collection",
+	"reference":     "Other",
 	"repository":    "Repository",
 	"book-series":   "BookSeries",
 	"book":          "Book",
-	"report-series": "ReportSeries",
+	"report-series": "Series",
 }
 
 // OpenAlexIdentifierTypes maps OpenAlex identifier types to Commonmeta identifier types
@@ -312,7 +313,7 @@ func (r *Reader) GetAll(number int, page int, publisher string, type_ string, sa
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("OpenAlex API returned status %d", resp.StatusCode)
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&response); err != nil {
+	if err := json.UnmarshalRead(resp.Body, &response, jsonutils.External); err != nil {
 		return nil, err
 	}
 	return response.Results, nil
@@ -340,7 +341,7 @@ func (r *Reader) Get(pid string) (*Work, error) {
 		var response struct {
 			Results []Work `json:"results"`
 		}
-		if err := json.NewDecoder(resp.Body).Decode(&response); err != nil {
+		if err := json.UnmarshalRead(resp.Body, &response, jsonutils.External); err != nil {
 			return nil, err
 		}
 		if len(response.Results) == 0 {
@@ -352,7 +353,7 @@ func (r *Reader) Get(pid string) (*Work, error) {
 
 	// For DOI and OpenAlex we get a single object response
 	var work Work
-	if err := json.NewDecoder(resp.Body).Decode(&work); err != nil {
+	if err := json.UnmarshalRead(resp.Body, &work, jsonutils.External); err != nil {
 		return nil, err
 	}
 	return &work, nil
@@ -393,22 +394,15 @@ func GetContributors(authorships []Authorship) []commonmeta.Contributor {
 	var contributors []commonmeta.Contributor
 
 	for _, authorship := range authorships {
-		var affiliations []*commonmeta.Affiliation
+		var affiliations []commonmeta.Affiliation
 		for _, inst := range authorship.Institutions {
 			if inst.DisplayName != "" || inst.ROR != "" {
-				affiliations = append(affiliations, &commonmeta.Affiliation{
-					ID:   inst.ROR,
-					Name: inst.DisplayName,
-				})
+				affiliations = append(affiliations, commonmeta.NewAffiliation(inst.ROR, inst.DisplayName, ""))
 			}
 		}
 
 		if authorship.Author.DisplayName != "" || authorship.Author.ORCID != "" {
-			contributors = append(contributors, commonmeta.Contributor{
-				ID:           authorship.Author.ORCID,
-				Name:         authorship.Author.DisplayName,
-				Affiliations: affiliations,
-			})
+			contributors = append(contributors, commonmeta.NewContributor("", authorship.Author.ORCID, "", "", authorship.Author.DisplayName, affiliations, "Author"))
 		}
 	}
 
@@ -472,7 +466,7 @@ func (r *Reader) GetFunders(ids []string) ([]Funder, error) {
 		var response struct {
 			Results []Funder `json:"results"`
 		}
-		if err := json.NewDecoder(resp.Body).Decode(&response); err != nil {
+		if err := json.UnmarshalRead(resp.Body, &response, jsonutils.External); err != nil {
 			return nil, err
 		}
 
@@ -511,7 +505,7 @@ func (r *Reader) GetSource(sourceID string) (*Source, error) {
 	}
 
 	var source Source
-	if err := json.NewDecoder(resp.Body).Decode(&source); err != nil {
+	if err := json.UnmarshalRead(resp.Body, &source, jsonutils.External); err != nil {
 		return nil, err
 	}
 
@@ -534,11 +528,9 @@ func (r *Reader) GetContainer(work *Work) commonmeta.Container {
 		container.Title = work.PrimaryLocation.Source.DisplayName
 
 		if work.PrimaryLocation.Source.ISSN != "" {
-			container.Identifier = work.PrimaryLocation.Source.ISSN
-			container.IdentifierType = "ISSN"
+			container.Identifiers = commonmeta.ContainerIdentifiers(work.PrimaryLocation.Source.ISSN, "ISSN")
 		} else if work.PrimaryLocation.Source.HomepageURL != "" {
-			container.Identifier = work.PrimaryLocation.Source.HomepageURL
-			container.IdentifierType = "URL"
+			container.Identifiers = commonmeta.ContainerIdentifiers(work.PrimaryLocation.Source.HomepageURL, "URL")
 		}
 	} else {
 		// Use extended source information
@@ -546,11 +538,9 @@ func (r *Reader) GetContainer(work *Work) commonmeta.Container {
 		container.Title = source.DisplayName
 
 		if source.ISSN != "" {
-			container.Identifier = source.ISSN
-			container.IdentifierType = "ISSN"
+			container.Identifiers = commonmeta.ContainerIdentifiers(source.ISSN, "ISSN")
 		} else if source.HomepageURL != "" {
-			container.Identifier = source.HomepageURL
-			container.IdentifierType = "URL"
+			container.Identifiers = commonmeta.ContainerIdentifiers(source.HomepageURL, "URL")
 		}
 	}
 
@@ -582,22 +572,13 @@ func GetRelated(work *Work) commonmeta.Reference {
 		return commonmeta.Reference{}
 	}
 
-	ref := commonmeta.Reference{
-		ID:              doiutils.NormalizeDOI(work.DOI),
-		Title:           work.Title,
-		PublicationYear: strings.Split(work.PublicationDate, "-")[0],
-		Volume:          work.Biblio.Volume,
-		Issue:           work.Biblio.Issue,
-		FirstPage:       work.Biblio.FirstPage,
-		LastPage:        work.Biblio.LastPage,
-	}
-
+	title := work.Title
 	if work.PrimaryLocation.Source.DisplayName != "" {
-		ref.Title = work.PrimaryLocation.Source.DisplayName
+		title = work.PrimaryLocation.Source.DisplayName
 	}
-
-	if work.PrimaryLocation.Source.HostOrganizationName != "" {
-		ref.Publisher = work.PrimaryLocation.Source.HostOrganizationName
+	ref := commonmeta.Reference{
+		ID:        doiutils.NormalizeDOI(work.DOI),
+		Reference: commonmeta.FormatReference(title, strings.Split(work.PublicationDate, "-")[0]),
 	}
 
 	return ref
@@ -628,7 +609,7 @@ func (r *Reader) ParseReferences(referencedWorks []string) ([]commonmeta.Referen
 	var references []commonmeta.Reference
 	for _, work := range works {
 		ref := GetRelated(&work)
-		if ref.ID != "" || ref.Title != "" {
+		if ref.ID != "" || ref.Reference != "" {
 			references = append(references, ref)
 		}
 	}
@@ -671,12 +652,11 @@ func (r *Reader) ParseFunding(grants []Grant) ([]commonmeta.FundingReference, er
 		if funder, ok := funderMap[grant.Funder]; ok {
 			ref := commonmeta.FundingReference{
 				FunderName:  funder.DisplayName,
-				AwardNumber: grant.AwardID,
+				GrantNumber: grant.AwardID,
 			}
 
 			if funder.Ids.ROR != "" {
-				ref.FunderIdentifier = funder.Ids.ROR
-				ref.FunderIdentifierType = "ROR"
+				ref.FunderID = funder.Ids.ROR
 			}
 
 			fundingRefs = append(fundingRefs, ref)
@@ -706,6 +686,11 @@ func (r *Reader) Read(work *Work) (commonmeta.Data, error) {
 		data.Type = OAToCMMappings[work.Type]
 	}
 
+	// articles in a repository are preprints
+	if data.Type == "JournalArticle" && work.PrimaryLocation.Source.Type == "repository" {
+		data.Type = "Preprint"
+	}
+
 	// Parse additional type if different from type
 	if work.Type != "" && OAToCMMappings[work.Type] != "" &&
 		OAToCMMappings[work.Type] != data.Type {
@@ -714,7 +699,7 @@ func (r *Reader) Read(work *Work) (commonmeta.Data, error) {
 
 	title := work.Title
 	if title != "" {
-		data.Titles = []commonmeta.Title{{Title: utils.Sanitize(title)}}
+		data.Title = utils.Sanitize(title)
 	}
 
 	if work.PrimaryLocation.LandingPageURL != "" {
@@ -732,26 +717,21 @@ func (r *Reader) Read(work *Work) (commonmeta.Data, error) {
 	}
 
 	if work.PrimaryLocation.Source.HostOrganizationName != "" {
-		data.Publisher = commonmeta.Publisher{
+		data.Publisher = commonmeta.Organization{
 			Name: work.PrimaryLocation.Source.HostOrganizationName,
 		}
 	}
 
 	if work.PublicationDate != "" || work.CreatedDate != "" {
-		data.Date = commonmeta.Date{
-			Published: work.PublicationDate,
-		}
-		if data.Date.Published == "" {
-			data.Date.Published = work.CreatedDate
+		data.DatePublished = work.PublicationDate
+		if data.DatePublished == "" {
+			data.DatePublished = work.CreatedDate
 		}
 	}
 
 	for idType, idValue := range work.Ids {
 		if standardType, ok := OpenAlexIdentifierTypes[idType]; ok {
-			data.Identifiers = append(data.Identifiers, commonmeta.Identifier{
-				Identifier:     idValue,
-				IdentifierType: standardType,
-			})
+			data.Identifiers = append(data.Identifiers, commonmeta.NewIdentifier(idValue, standardType))
 		}
 	}
 
@@ -784,10 +764,7 @@ func (r *Reader) Read(work *Work) (commonmeta.Data, error) {
 	if len(work.AbstractInvertedIndex) > 0 {
 		abstract := GetAbstract(work.AbstractInvertedIndex)
 		if abstract != "" {
-			data.Descriptions = []commonmeta.Description{{
-				Description: utils.Sanitize(abstract),
-				Type:        "Abstract",
-			}}
+			data.Description = utils.Sanitize(abstract)
 		}
 	}
 

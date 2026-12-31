@@ -1,7 +1,7 @@
 package datacite_test
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"os"
 	"path/filepath"

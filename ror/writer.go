@@ -2,7 +2,8 @@ package ror
 
 import (
 	"bytes"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"reflect"
@@ -321,9 +322,9 @@ func WriteAll(list []ROR, extension string) ([]byte, error) {
 		output, err = json.Marshal(list)
 	case ".jsonl":
 		buffer := &bytes.Buffer{}
-		encoder := json.NewEncoder(buffer)
+		encoder := jsontext.NewEncoder(buffer)
 		for _, item := range list {
-			err = encoder.Encode(item)
+			err = json.MarshalEncode(encoder, item)
 			if err != nil {
 				fmt.Println(err)
 			}
@@ -426,7 +427,7 @@ CREATE INDEX idx_organizations_external_ids ON organizations(json_extract(extern
 					"all":       extID.All,
 				}
 			}
-			externalIDsJSON, _ := json.Marshal(externalIDs)
+			externalIDsJSON, _ := json.Marshal(externalIDs, json.Deterministic(true))
 			relationshipsJSON, _ := json.Marshal(item.Relationships)
 
 			createdAt := item.Admin.Created.Date

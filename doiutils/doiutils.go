@@ -2,7 +2,7 @@
 package doiutils
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"fmt"
 	"io"
 	"log"
@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/front-matter/commonmeta/crockford"
+	"github.com/front-matter/commonmeta/jsonutils"
 )
 
 // PrefixFromUrl extracts DOI prefix from URL
@@ -180,7 +181,7 @@ func GetDOIRA(doi string) (string, bool) {
 		return "", false
 	}
 	defer resp.Body.Close()
-	err = json.Unmarshal(body, &result)
+	err = json.Unmarshal(body, &result, jsonutils.External)
 	if err != nil {
 		return "", false
 	}

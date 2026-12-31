@@ -1,7 +1,7 @@
 package bibtex
 
 var CMToBibMappings = map[string]string{
-	"Article":            "article",
+	"Preprint":           "article",
 	"Book":               "book",
 	"BookChapter":        "inbook",
 	"Dissertation":       "phdthesis",

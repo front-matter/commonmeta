@@ -4,8 +4,6 @@ Copyright © 2024-2025 Front Matter <info@front-matter.io>
 package cmd
 
 import (
-	"bytes"
-	"encoding/json"
 	"fmt"
 	"os"
 	"slices"
@@ -19,7 +17,7 @@ import (
 	"github.com/front-matter/commonmeta/datacite"
 	"github.com/front-matter/commonmeta/fileutils"
 	"github.com/front-matter/commonmeta/inveniordm"
-	"github.com/front-matter/commonmeta/jsonfeed"
+	"github.com/front-matter/commonmeta/jsonutils"
 	"github.com/front-matter/commonmeta/openalex"
 	"github.com/front-matter/commonmeta/ror"
 	"github.com/front-matter/commonmeta/schemaorg"
@@ -75,7 +73,6 @@ var listCmd = &cobra.Command{
 		hasAward, _ := cmd.Flags().GetBool("has-award")
 		hasLicense, _ := cmd.Flags().GetBool("has-license")
 		hasArchive, _ := cmd.Flags().GetBool("has-archive")
-		isArchived, _ := cmd.Flags().GetBool("is-archived")
 		sample, _ := cmd.Flags().GetBool("sample")
 		file, _ := cmd.Flags().GetString("file")
 		match, _ := cmd.Flags().GetBool("match")
@@ -116,8 +113,6 @@ var listCmd = &cobra.Command{
 			data, err = crossrefxml.LoadAll(str)
 		} else if str != "" && from == "datacite" {
 			data, err = datacite.LoadAll(str, match)
-		} else if str != "" && from == "jsonfeed" {
-			data, err = jsonfeed.LoadAll(str)
 		} else if str != "" && from == "csl" {
 			data, err = csl.LoadAll(str)
 		} else if from == "crossref" {
@@ -131,8 +126,6 @@ var listCmd = &cobra.Command{
 			rl := rate.NewLimiter(rate.Every(10*time.Second), 100)
 			client := inveniordm.NewClient(rl, fromHost)
 			data, err = inveniordm.FetchAll(number, page, fromToken, community, subject, type_, year, language, orcid, affiliation, ror_, hasORCID, hasROR, match, client)
-		} else if from == "jsonfeed" {
-			data, err = jsonfeed.FetchAll(number, page, community, isArchived)
 		} else if str != "" && from == "ror" {
 			if type_ != "" && !slices.Contains(ror.RORTypes, type_) {
 				cmd.PrintErr("Please provide a valid type")
@@ -192,9 +185,11 @@ var listCmd = &cobra.Command{
 		}
 
 		if to != "crossrefxml" && extension == ".json" {
-			var out bytes.Buffer
-			json.Indent(&out, output, "", "  ")
-			output = out.Bytes()
+			output, err = jsonutils.Indent(output)
+			if err != nil {
+				cmd.PrintErrln(err)
+				return
+			}
 		}
 
 		if file != "" {

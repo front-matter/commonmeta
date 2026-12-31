@@ -3,29 +3,22 @@
   "type": "Dissertation",
   "contributors": [
     {
-      "id": "https://orcid.org/0000-0003-3086-4443",
       "type": "Person",
-      "contributorRoles": ["Author"],
-      "givenName": "Patricia Maree",
-      "familyName": "Collingwood"
+      "person": {
+        "id": "https://orcid.org/0000-0003-3086-4443",
+        "given_name": "Patricia Maree",
+        "family_name": "Collingwood"
+      },
+      "roles": [
+        "Author"
+      ]
     }
   ],
-  "date": { "published": "2020-06-08T05:08:58Z" },
-  "identifiers": [
-    {
-      "identifier": "https://doi.org/10.14264/uql.2020.791",
-      "identifierType": "DOI"
-    }
-  ],
+  "date_published": "2020-06-08T05:08:58Z",
   "provider": "Crossref",
   "publisher": {
-    "id": "https://api.crossref.org/members/5387",
     "name": "University of Queensland Library"
   },
-  "titles": [
-    {
-      "title": "School truancy and financial independence during emerging adulthood: a longitudinal analysis of receipt of and reliance on cash transfers"
-    }
-  ],
+  "title": "School truancy and financial independence during emerging adulthood: a longitudinal analysis of receipt of and reliance on cash transfers",
   "url": "http://espace.library.uq.edu.au/view/UQ:23a1e74"
 }

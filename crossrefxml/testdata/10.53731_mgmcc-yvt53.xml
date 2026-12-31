@@ -58,18 +58,6 @@
           <item>
             <resource mime_type="text/html">https://blog.front-matter.io/posts/rogue-scholar-references-learn-new-tricks</resource>
           </item>
-          <item>
-            <resource mime_type="text/plain">https://api.rogue-scholar.org/posts/10.53731/mgmcc-yvt53.md</resource>
-          </item>
-          <item>
-            <resource mime_type="application/pdf">https://api.rogue-scholar.org/posts/10.53731/mgmcc-yvt53.pdf</resource>
-          </item>
-          <item>
-            <resource mime_type="application/epub+zip">https://api.rogue-scholar.org/posts/10.53731/mgmcc-yvt53.epub</resource>
-          </item>
-          <item>
-            <resource mime_type="application/xml">https://api.rogue-scholar.org/posts/10.53731/mgmcc-yvt53.xml</resource>
-          </item>
         </collection>
       </doi_data>
       <citation_list>

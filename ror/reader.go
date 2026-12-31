@@ -2,7 +2,8 @@ package ror
 
 import (
 	"bytes"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/front-matter/commonmeta/commonmeta"
 	"github.com/front-matter/commonmeta/fileutils"
+	"github.com/front-matter/commonmeta/jsonutils"
 	"github.com/front-matter/commonmeta/utils"
 	"github.com/front-matter/commonmeta/vocabularies"
 	"github.com/parquet-go/parquet-go"
@@ -26,7 +28,7 @@ import (
 type ROR struct {
 	ID            string        `json:"id" csv:"id"`
 	Domains       Strings       `json:"domains,omitempty" yaml:"domains,omitempty"`
-	Established   int           `json:"established,omitempty" yaml:"established,omitempty"`
+	Established   int           `json:"established,omitzero" yaml:"established,omitempty"`
 	ExternalIDs   ExternalIDS   `json:"external_ids,omitempty" yaml:"external_ids,omitempty"`
 	Links         Links         `json:"links" yaml:"links,omitempty"`
 	Locations     Locations     `json:"locations"`
@@ -186,9 +188,9 @@ func Get(str string) (ROR, error) {
 		return ror, err
 	}
 	if type_ == "ROR" {
-		err = json.Unmarshal(body, &ror)
+		err = json.Unmarshal(body, &ror, jsonutils.External)
 	} else {
-		err = json.Unmarshal(body, &content)
+		err = json.Unmarshal(body, &content, jsonutils.External)
 		if content.NumberOfResults == 1 {
 			ror = content.Items[0]
 		}
@@ -235,7 +237,7 @@ func MatchOrganization(name string) (ROR, error) {
 	if err != nil {
 		return data, err
 	}
-	err = json.Unmarshal(body, &content)
+	err = json.Unmarshal(body, &content, jsonutils.External)
 	if err != nil {
 		fmt.Println(err)
 		return data, errors.New("error unmarshalling response")
@@ -340,7 +342,7 @@ func FetchAll(version string) ([]ROR, error) {
 		return nil, fmt.Errorf("error writing json file: %w", err)
 	}
 
-	err = json.Unmarshal(output, &list)
+	err = json.Unmarshal(output, &list, jsonutils.External)
 	if err != nil {
 		return nil, fmt.Errorf("error parsing json data: %w", err)
 	}
@@ -384,7 +386,7 @@ func LoadAllFromBytes(data []byte, extension string) ([]ROR, error) {
 
 	switch extension {
 	case ".json":
-		err = json.Unmarshal(data, &list)
+		err = json.Unmarshal(data, &list, jsonutils.External)
 		if err != nil {
 			return list, errors.New("error unmarshalling json file")
 		}
@@ -394,10 +396,10 @@ func LoadAllFromBytes(data []byte, extension string) ([]ROR, error) {
 			return list, errors.New("error unmarshalling yaml file")
 		}
 	case ".jsonl":
-		decoder := json.NewDecoder(bytes.NewReader(data))
+		decoder := jsontext.NewDecoder(bytes.NewReader(data), jsonutils.External)
 		for {
 			var item ROR
-			if err := decoder.Decode(&item); err == io.EOF {
+			if err := json.UnmarshalDecode(decoder, &item); err == io.EOF {
 				break
 			} else if err != nil {
 				return list, errors.New("error unmarshalling jsonl file")
@@ -514,7 +516,7 @@ func LoadJSON(version string) ([]ROR, error) {
 		}
 	}
 
-	err = json.Unmarshal(bytes, &list)
+	err = json.Unmarshal(bytes, &list, jsonutils.External)
 	if err != nil {
 		return nil, fmt.Errorf("error parsing json data: %w", err)
 	}
@@ -547,13 +549,13 @@ func ExtractAll(content []commonmeta.Data) ([]byte, error) {
 	for _, v := range content {
 		if len(v.Contributors) > 0 {
 			for _, c := range v.Contributors {
-				if len(c.Affiliations) > 0 {
-					for _, a := range c.Affiliations {
-						if a.ID != "" && !slices.Contains(ids, a.ID) {
-							id, _ := utils.ValidateROR(a.ID)
+				if len(c.Affiliations()) > 0 {
+					for _, a := range c.Affiliations() {
+						if a.Identifier != "" && !slices.Contains(ids, a.Identifier) {
+							id, _ := utils.ValidateROR(a.Identifier)
 							idx := slices.IndexFunc(list, func(d ROR) bool { return d.ID == id })
 							if idx != -1 {
-								ids = append(ids, a.ID)
+								ids = append(ids, a.Identifier)
 								extracted = append(extracted, list[idx])
 							}
 						}

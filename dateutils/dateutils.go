@@ -95,7 +95,15 @@ func GetDateParts(iso8601Time string) []DateSlice {
 	year, _ := strconv.Atoi(iso8601Time[0:4])
 	month, _ := strconv.Atoi(iso8601Time[5:7])
 	day, _ := strconv.Atoi(iso8601Time[8:10])
-	dateParts = append(dateParts, DateSlice{year, month, day})
+	// leave out a missing month or day, as CSL doesn't allow zeros
+	switch {
+	case month == 0:
+		dateParts = append(dateParts, DateSlice{year})
+	case day == 0:
+		dateParts = append(dateParts, DateSlice{year, month})
+	default:
+		dateParts = append(dateParts, DateSlice{year, month, day})
+	}
 	return dateParts
 }
 

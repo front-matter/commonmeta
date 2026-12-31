@@ -122,3 +122,9 @@ func ExampleParseDateTime() {
 	// Output:
 	// 2015-12-22T17:35:18Z
 }
+
+func ExampleGetDateParts_partial() {
+	fmt.Println(dateutils.GetDateParts("2023-12"), dateutils.GetDateParts("2023"))
+	// Output:
+	// [[2023 12]] [[2023]]
+}

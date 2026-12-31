@@ -3,7 +3,7 @@ package ghost
 import (
 	"bytes"
 	"encoding/hex"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -14,7 +14,8 @@ import (
 	"time"
 
 	"github.com/front-matter/commonmeta/doiutils"
-	"github.com/front-matter/commonmeta/jsonfeed"
+	"github.com/front-matter/commonmeta/inveniordm"
+	"github.com/front-matter/commonmeta/jsonutils"
 	"github.com/golang-jwt/jwt"
 )
 
@@ -46,9 +47,33 @@ func GenerateGhostToken(key string) (string, error) {
 	return singnedToken, nil
 }
 
+// rogueScholarHost is the InvenioRDM instance with the records of blog posts.
+const rogueScholarHost = "rogue-scholar.org"
+
+// getPostURL looks up the url of a blog post in InvenioRDM by DOI.
+func getPostURL(doi string, client *inveniordm.InvenioRDMClient) (string, error) {
+	id, err := inveniordm.SearchByDOI(doi, client)
+	if err != nil {
+		return "", fmt.Errorf("searching record for %s: %w", doi, err)
+	}
+	if id == "" {
+		return "", fmt.Errorf("no record found for %s", doi)
+	}
+	record, err := inveniordm.Get(id, client)
+	if err != nil {
+		return "", fmt.Errorf("getting record %s: %w", id, err)
+	}
+	for _, v := range record.Metadata.Identifiers {
+		if v.Scheme == "url" {
+			return v.Identifier, nil
+		}
+	}
+	return "", fmt.Errorf("no url found for %s", doi)
+}
+
+// UpdateGhostPost sets the canonical url of a Ghost post to its DOI. The post
+// is found by the DOI of its Rogue Scholar record.
 func UpdateGhostPost(id string, apiKey string, apiURL string) (string, error) {
-	// get post doi and url from Rogue Scholar API
-	// post url is needed to find post via Ghost API
 	type Post struct {
 		Slug         string `json:"slug"`
 		ID           string `json:"id"`
@@ -62,15 +87,14 @@ func UpdateGhostPost(id string, apiKey string, apiURL string) (string, error) {
 	}
 
 	var content Ghost
-	post, err := jsonfeed.Get(id)
+	doi := doiutils.NormalizeDOI(id)
+	if doi == "" {
+		return "", fmt.Errorf("invalid DOI: %q", id)
+	}
+	// the post url is needed to find the post via the Ghost API
+	urlString, err := getPostURL(doi, inveniordm.NewClient(nil, rogueScholarHost))
 	if err != nil {
 		return "", err
-	}
-	doi := doiutils.NormalizeDOI(post.DOI)
-
-	urlString := post.URL
-	if doi == "" || urlString == "" {
-		return "", errors.New("DOI or URL not found")
 	}
 
 	// get post_id and updated_at from ghost api
@@ -82,7 +106,7 @@ func UpdateGhostPost(id string, apiKey string, apiURL string) (string, error) {
 		Timeout: time.Second * 10,
 	}
 	u, _ := url.Parse(urlString)
-	path := strings.Split(u.Path, "/")
+	path := strings.Split(strings.TrimRight(u.Path, "/"), "/")
 	slug := path[len(path)-1]
 	ghostURL := apiURL + "/ghost/api/admin/posts/slug/" + slug
 	req, err := http.NewRequest(http.MethodGet, ghostURL, nil)
@@ -103,7 +127,7 @@ func UpdateGhostPost(id string, apiKey string, apiURL string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	err = json.Unmarshal(body, &content)
+	err = json.Unmarshal(body, &content, jsonutils.External)
 	if err != nil {
 		fmt.Println("error:", err)
 	}

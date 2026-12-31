@@ -3,7 +3,8 @@ package crossref
 
 import (
 	"bufio"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -24,6 +25,7 @@ import (
 	"github.com/front-matter/commonmeta/commonmeta"
 	"github.com/front-matter/commonmeta/dateutils"
 	"github.com/front-matter/commonmeta/doiutils"
+	"github.com/front-matter/commonmeta/jsonutils"
 	"github.com/front-matter/commonmeta/ror"
 	"github.com/front-matter/commonmeta/utils"
 )
@@ -62,7 +64,7 @@ type Content struct {
 	} `json:"author"`
 	Member         string     `json:"member"`
 	ContainerTitle []string   `json:"container-title"`
-	DOI            string     `json:"doi"`
+	DOI            string     `json:"DOI"`
 	Files          []struct{} `json:"files"`
 	Funder         []struct {
 		DOI   string   `json:"DOI"`
@@ -101,7 +103,7 @@ type Content struct {
 	} `json:"license"`
 	Link []struct {
 		ContentType string `json:"content-type"`
-		URL         string `json:"url"`
+		URL         string `json:"URL"`
 	} `json:"link"`
 	OriginalTitle []string `json:"original-title"`
 	Page          string   `json:"page"`
@@ -185,15 +187,37 @@ type Content struct {
 	Resource struct {
 		Primary struct {
 			ContentType string `json:"content_type"`
-			URL         string `json:"url"`
+			URL         string `json:"URL"`
 		} `json:"primary"`
 	} `json:"resource"`
 	Subject  []string `json:"subject"`
 	Subtitle []string `json:"subtitle,omitempty"`
 	Title    []string `json:"title"`
-	URL      string   `json:"url"`
-	Version  string   `json:"version,omitempty"`
+	URL      string   `json:"URL"`
+	Subtype  string   `json:"subtype,omitempty"`
+	Version  Version  `json:"version,omitempty"`
 	Volume   string   `json:"volume,omitempty"`
+}
+
+// Version is the version of a work. Crossref returns it as an object,
+// e.g. {"version": "v1"}, and formerly as a string.
+type Version string
+
+// UnmarshalJSON reads a version that is a string or an object.
+func (v *Version) UnmarshalJSON(b []byte) error {
+	var s string
+	if err := json.Unmarshal(b, &s, jsonutils.External); err == nil {
+		*v = Version(s)
+		return nil
+	}
+	var o struct {
+		Version string `json:"version"`
+	}
+	if err := json.Unmarshal(b, &o, jsonutils.External); err != nil {
+		return fmt.Errorf("reading version: %w", err)
+	}
+	*v = Version(o.Version)
+	return nil
 }
 
 // CRToCMMappings maps Crossref types to Commonmeta types
@@ -219,7 +243,7 @@ var CRToCMMappings = map[string]string{
 	"monograph":           "Book",
 	"other":               "Other",
 	"peer-review":         "PeerReview",
-	"posted-content":      "Article",
+	"posted-content":      "Preprint",
 	"proceedings-article": "ProceedingsArticle",
 	"proceedings-series":  "ProceedingsSeries",
 	"proceedings":         "Proceedings",
@@ -245,11 +269,11 @@ var CRCitationToCMMappings = map[string]string{
 	"preprint":               "Preprint",
 	"conference-proceedings": "Proceedings",
 	"conference-paper":       "ProceedingsArticle",
-	"protocol":               "Protocol",
+	"protocol":               "Other",
 	"report":                 "Report",
 	"software":               "Software",
 	"standard":               "Standard",
-	"web-resource":           "Webpage",
+	"web-resource":           "WebPage",
 	"other":                  "Other",
 }
 
@@ -348,7 +372,7 @@ func Get(pid string) (Content, error) {
 	if err != nil {
 		return response.Message, err
 	}
-	err = json.Unmarshal(body, &response)
+	err = json.Unmarshal(body, &response, jsonutils.External)
 	if err != nil {
 		fmt.Println("error:", err)
 	}
@@ -365,7 +389,7 @@ func GetAll(number int, page int, member string, type_ string, sample bool, year
 		Message        struct {
 			TotalResults int       `json:"total-results"`
 			Items        []Content `json:"items"`
-		}
+		} `json:"message"`
 	}
 	var response Response
 	if number > 100 {
@@ -395,7 +419,7 @@ func GetAll(number int, page int, member string, type_ string, sample bool, year
 	if err != nil {
 		return nil, err
 	}
-	err = json.Unmarshal(body, &response)
+	err = json.Unmarshal(body, &response, jsonutils.Partial)
 	if err != nil {
 		fmt.Println("error:", err)
 	}
@@ -417,8 +441,7 @@ func Load(filename string, match bool) (commonmeta.Data, error) {
 	}
 	defer file.Close()
 
-	decoder := json.NewDecoder(file)
-	err = decoder.Decode(&content)
+	err = json.UnmarshalRead(file, &content, jsonutils.External)
 	if err != nil {
 		return data, err
 	}
@@ -444,10 +467,10 @@ func LoadAll(filename string, match bool) ([]commonmeta.Data, error) {
 		}
 		defer file.Close()
 
-		decoder := json.NewDecoder(file)
+		decoder := jsontext.NewDecoder(file, jsonutils.External)
 		for {
 			var c Content
-			if err := decoder.Decode(&c); err == io.EOF {
+			if err := json.UnmarshalDecode(decoder, &c); err == io.EOF {
 				break
 			} else if err != nil {
 				log.Fatal(err)
@@ -466,8 +489,7 @@ func LoadAll(filename string, match bool) ([]commonmeta.Data, error) {
 		}
 		defer file.Close()
 
-		decoder := json.NewDecoder(file)
-		err = decoder.Decode(&response)
+		err = json.UnmarshalRead(file, &response, jsonutils.External)
 		if err != nil {
 			return data, err
 		}
@@ -540,14 +562,13 @@ func Read(content Content, match bool) (commonmeta.Data, error) {
 		lastPage = pages[1]
 	}
 	data.Container = commonmeta.Container{
-		Identifier:     identifier,
-		IdentifierType: identifierType,
-		Type:           containerType,
-		Title:          containerTitle,
-		Volume:         content.Volume,
-		Issue:          content.Issue,
-		FirstPage:      firstPage,
-		LastPage:       lastPage,
+		Identifiers: commonmeta.ContainerIdentifiers(identifier, identifierType),
+		Type:        containerType,
+		Title:       containerTitle,
+		Volume:      content.Volume,
+		Issue:       content.Issue,
+		FirstPage:   firstPage,
+		LastPage:    lastPage,
 	}
 
 	for _, v := range content.Author {
@@ -562,7 +583,7 @@ func Read(content Content, match bool) (commonmeta.Data, error) {
 			} else {
 				Type = "Person"
 			}
-			var affiliations []*commonmeta.Affiliation
+			var affiliations []commonmeta.Affiliation
 			if len(v.Affiliation) > 0 {
 				for _, a := range v.Affiliation {
 					var ID, assertedBy string
@@ -575,26 +596,14 @@ func Read(content Content, match bool) (commonmeta.Data, error) {
 						fmt.Println("error mapping ROR:", err)
 					}
 					if ID != "" || name != "" {
-						affiliations = append(affiliations, &commonmeta.Affiliation{
-							ID:         ID,
-							Name:       name,
-							AssertedBy: assertedBy,
-						})
+						affiliations = append(affiliations, commonmeta.NewAffiliation(ID, name, assertedBy))
 					}
 				}
 			}
 
-			contributor := commonmeta.Contributor{
-				ID:               ID,
-				Type:             Type,
-				GivenName:        v.Given,
-				FamilyName:       v.Family,
-				Name:             v.Name,
-				ContributorRoles: []string{"Author"},
-				Affiliations:     affiliations,
-			}
+			contributor := commonmeta.NewContributor(Type, ID, v.Given, v.Family, v.Name, affiliations, "Author")
 			containsName := slices.ContainsFunc(data.Contributors, func(e commonmeta.Contributor) bool {
-				return e.Name != "" && e.Name == contributor.Name || e.GivenName == contributor.GivenName && e.FamilyName != "" && e.FamilyName == contributor.FamilyName
+				return e.Name() != "" && e.Name() == contributor.Name() || e.GivenName() == contributor.GivenName() && e.FamilyName() != "" && e.FamilyName() == contributor.FamilyName()
 			})
 			if !containsName {
 				data.Contributors = append(data.Contributors, contributor)
@@ -603,28 +612,25 @@ func Read(content Content, match bool) (commonmeta.Data, error) {
 	}
 
 	if content.Published.DateTime != "" {
-		data.Date.Published = content.Published.DateTime
+		data.DatePublished = content.Published.DateTime
 	} else if len(content.Published.DateAsParts) > 0 {
-		data.Date.Published = dateutils.GetDateFromDateParts(content.Published.DateAsParts)
+		data.DatePublished = dateutils.GetDateFromDateParts(content.Published.DateAsParts)
 	} else if content.Issued.DateTime != "" {
-		data.Date.Published = content.Issued.DateTime
+		data.DatePublished = content.Issued.DateTime
 	} else if len(content.Issued.DateAsParts) > 0 {
-		data.Date.Published = dateutils.GetDateFromDateParts(content.Issued.DateAsParts)
+		data.DatePublished = dateutils.GetDateFromDateParts(content.Issued.DateAsParts)
 	}
-	if data.Date.Published == "" {
+	if data.DatePublished == "" {
 		if content.Created.DateTime != "" {
-			data.Date.Published = content.Created.DateTime
+			data.DatePublished = content.Created.DateTime
 		} else if len(content.Created.DateAsParts) > 0 {
-			data.Date.Published = dateutils.GetDateFromDateParts(content.Created.DateAsParts)
+			data.DatePublished = dateutils.GetDateFromDateParts(content.Created.DateAsParts)
 		}
 	}
 
 	if content.Abstract != "" {
 		abstract := utils.Sanitize(content.Abstract)
-		data.Descriptions = append(data.Descriptions, commonmeta.Description{
-			Description: abstract,
-			Type:        "Abstract",
-		})
+		data.AddDescription(abstract, "Abstract", "")
 	}
 
 	for _, v := range content.Link {
@@ -642,24 +648,18 @@ func Read(content Content, match bool) (commonmeta.Data, error) {
 	if len(content.Funder) > 1 {
 		for _, v := range content.Funder {
 			funderIdentifier := doiutils.NormalizeDOI(v.DOI)
-			var funderIdentifierType string
-			if strings.HasPrefix(v.DOI, "10.13039") {
-				funderIdentifierType = "Crossref Funder ID"
-			}
 			if len(v.Award) > 0 {
 				for _, award := range v.Award {
 					data.FundingReferences = append(data.FundingReferences, commonmeta.FundingReference{
-						FunderIdentifier:     funderIdentifier,
-						FunderIdentifierType: funderIdentifierType,
-						FunderName:           v.Name,
-						AwardNumber:          award,
+						FunderID:    funderIdentifier,
+						FunderName:  v.Name,
+						GrantNumber: award,
 					})
 				}
 			} else {
 				data.FundingReferences = append(data.FundingReferences, commonmeta.FundingReference{
-					FunderIdentifier:     funderIdentifier,
-					FunderIdentifierType: funderIdentifierType,
-					FunderName:           v.Name,
+					FunderID:   funderIdentifier,
+					FunderName: v.Name,
 				})
 			}
 		}
@@ -668,10 +668,7 @@ func Read(content Content, match bool) (commonmeta.Data, error) {
 		// }
 	}
 
-	data.Identifiers = append(data.Identifiers, commonmeta.Identifier{
-		Identifier:     data.ID,
-		IdentifierType: "DOI",
-	})
+	data.Identifiers = append(data.Identifiers, commonmeta.NewIdentifier(data.ID, "DOI"))
 
 	data.Language = content.Language
 	if len(content.License) > 0 {
@@ -686,18 +683,20 @@ func Read(content Content, match bool) (commonmeta.Data, error) {
 	data.Provider = "Crossref"
 
 	if content.Publisher != "" || content.Member != "" {
-		var id string
-		if content.Member != "" {
-			id = fmt.Sprintf("https://api.crossref.org/members/%s", content.Member)
-		}
-		data.Publisher = commonmeta.Publisher{
-			ID:   id,
-			Name: content.Publisher,
-		}
+		// the Crossref member ID is not a ROR ID
+		data.Publisher = commonmeta.Organization{Name: content.Publisher}
 	}
 	// workaround until Crossref supports BlogPost as posted-content type
-	if data.Type == "Article" && data.Publisher.Name == "Front Matter" {
+	if data.Type == "Preprint" && data.Publisher.Name == "Front Matter" {
 		data.Type = "BlogPost"
+	}
+	// blog posts have the name of the blog as group title
+	if content.Subtype == "blog" {
+		data.Type = "BlogPost"
+		if content.GroupTitle != "" {
+			data.Container.Type = "Blog"
+			data.Container.Title = content.GroupTitle
+		}
 	}
 
 	rxStrict := xurls.Strict()
@@ -710,14 +709,16 @@ func Read(content Content, match bool) (commonmeta.Data, error) {
 		if type_ == "" {
 			type_ = "Other"
 		}
+		text := v.Unstructured
+		if text == "" {
+			text = commonmeta.FormatReference(v.ArticleTitle, v.Year)
+		}
 		reference := commonmeta.Reference{
-			Key:             v.Key,
-			Type:            type_,
-			ID:              ID,
-			Title:           v.ArticleTitle,
-			PublicationYear: v.Year,
-			Unstructured:    v.Unstructured,
-			AssertedBy:      v.AssertedBy,
+			Key:        v.Key,
+			Type:       type_,
+			ID:         ID,
+			Reference:  text,
+			AssertedBy: commonmeta.NormalizeProvider(v.AssertedBy),
 		}
 		containsKey := slices.ContainsFunc(data.References, func(e commonmeta.Reference) bool {
 			return e.Key != "" && e.Key == reference.Key
@@ -741,8 +742,7 @@ func Read(content Content, match bool) (commonmeta.Data, error) {
 				} else if utils.ValidateURL(v.ID) == "URL" {
 					id = v.ID
 				} else if v.IDType == "issn" {
-					data.Container.IdentifierType = "ISSN"
-					data.Container.Identifier = v.ID
+					data.Container.Identifiers = commonmeta.ContainerIdentifiers(v.ID, "ISSN")
 				}
 				relation := commonmeta.Relation{
 					ID:   id,
@@ -766,9 +766,9 @@ func Read(content Content, match bool) (commonmeta.Data, error) {
 			Type: "IsPartOf",
 		})
 	}
-	if data.Container.IdentifierType == "ISSN" {
+	if issn := data.Container.Identifier("ISSN"); issn != "" {
 		data.Relations = append(data.Relations, commonmeta.Relation{
-			ID:   utils.ISSNAsURL(data.Container.Identifier),
+			ID:   utils.ISSNAsURL(issn),
 			Type: "IsPartOf",
 		})
 	}
@@ -782,7 +782,7 @@ func Read(content Content, match bool) (commonmeta.Data, error) {
 		}
 	}
 
-	if content.GroupTitle != "" {
+	if content.GroupTitle != "" && content.Subtype != "blog" {
 		data.Subjects = append(data.Subjects, commonmeta.Subject{
 			Subject: content.GroupTitle,
 		})
@@ -790,25 +790,17 @@ func Read(content Content, match bool) (commonmeta.Data, error) {
 
 	if len(content.Title) > 0 && content.Title[0] != "" {
 		for _, v := range content.Title {
-			data.Titles = append(data.Titles, commonmeta.Title{
-				Title: v,
-			})
+			data.AddTitle(v, "", "")
 		}
 	}
 	if len(content.Subtitle) > 0 && content.Subtitle[0] != "" {
 		for _, v := range content.Subtitle {
-			data.Titles = append(data.Titles, commonmeta.Title{
-				Title: v,
-				Type:  "Subtitle",
-			})
+			data.AddTitle(v, "Subtitle", "")
 		}
 	}
 	if len(content.OriginalTitle) > 0 && content.OriginalTitle[0] != "" {
 		for _, v := range content.OriginalTitle {
-			data.Titles = append(data.Titles, commonmeta.Title{
-				Title: v,
-				Type:  "OriginalTitle",
-			})
+			data.AddTitle(v, "AlternativeTitle", "")
 		}
 	}
 
@@ -963,7 +955,7 @@ func GetMember(memberId string) (string, bool) {
 		return "", false
 	}
 	defer resp.Body.Close()
-	err = json.Unmarshal(body, &result)
+	err = json.Unmarshal(body, &result, jsonutils.External)
 	if err != nil {
 		return "", false
 	}

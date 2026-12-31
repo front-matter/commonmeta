@@ -1,113 +1,99 @@
 {
   "id": "https://doi.org/10.5555/12345678",
   "type": "JournalArticle",
-  "archiveLocations": ["CLOCKSS"],
+  "archive_locations": [
+    "CLOCKSS"
+  ],
   "container": {
     "type": "Journal",
-    "identifier": "0264-3561",
-    "identifierType": "ISSN",
     "title": "Journal of Psychoceramics",
     "volume": "5",
     "issue": "11",
-    "firstPage": "1",
-    "lastPage": "3"
+    "first_page": "1",
+    "last_page": "3",
+    "identifiers": [
+      {
+        "identifier": "0264-3561",
+        "identifier_type": "ISSN"
+      }
+    ]
   },
   "contributors": [
     {
-      "id": "https://orcid.org/0000-0002-1825-0097",
       "type": "Person",
-      "contributorRoles": ["Author"],
-      "givenName": "Josiah",
-      "familyName": "Carberry",
-      "affiliations": [
-        { "name": "Department of Psychoceramics, Brown University" }
+      "person": {
+        "id": "https://orcid.org/0000-0002-1825-0097",
+        "given_name": "Josiah",
+        "family_name": "Carberry",
+        "affiliations": [
+          {
+            "name": "Department of Psychoceramics, Brown University"
+          }
+        ]
+      },
+      "roles": [
+        "Author"
       ]
     }
   ],
-  "date": { "published": "2008-08-13" },
-  "descriptions": [
-    {
-      "description": "The characteristic theme of the works of Stone is the bridge between culture and society. Several narratives concerning the fatal !aw, and subsequent dialectic, of semioticist class may be found. Thus, Debord uses the term ‘the subtextual paradigm of consensus’ to denote a cultural paradox. The subject is interpolated into a neocultural discourse that includes sexuality as a totality. But Marx’s critique of prepatriarchialist nihilism states that consciousness is capable of signi&#34;cance. The main theme of Dietrich’s[1]model of cultural discourse is not construction, but neoconstruction. Thus, any number of narratives concerning the textual paradigm of narrative exist. Pretextual cultural theory suggests that context must come from the collective unconscious.",
-      "type": "Abstract"
-    }
-  ],
+  "date_published": "2008-08-13",
+  "description": "The characteristic theme of the works of Stone is the bridge between culture and society. Several narratives concerning the fatal !aw, and subsequent dialectic, of semioticist class may be found. Thus, Debord uses the term ‘the subtextual paradigm of consensus’ to denote a cultural paradox. The subject is interpolated into a neocultural discourse that includes sexuality as a totality. But Marx’s critique of prepatriarchialist nihilism states that consciousness is capable of signi&#34;cance. The main theme of Dietrich’s[1]model of cultural discourse is not construction, but neoconstruction. Thus, any number of narratives concerning the textual paradigm of narrative exist. Pretextual cultural theory suggests that context must come from the collective unconscious.",
   "files": [],
-  "fundingReferences": [
+  "funding_references": [
     {
-      "funderName": "National Science Foundation",
-      "funderIdentifier": "https://doi.org/10.13039/100000001",
-      "funderIdentifierType": "Crossref Funder ID",
-      "awardNumber": "12345678"
+      "funder_id": "https://doi.org/10.13039/100000001",
+      "funder_name": "National Science Foundation",
+      "grant_number": "12345678"
     },
     {
-      "funderName": "Basic Energy Sciences, Office of Science, U.S. Department of Energy",
-      "funderIdentifier": "https://doi.org/10.13039/100006151",
-      "funderIdentifierType": "Crossref Funder ID",
-      "awardNumber": "12345679"
-    }
-  ],
-  "identifiers": [
-    {
-      "identifier": "https://doi.org/10.5555/12345678",
-      "identifierType": "DOI"
+      "funder_id": "https://doi.org/10.13039/100006151",
+      "funder_name": "Basic Energy Sciences, Office of Science, U.S. Department of Energy",
+      "grant_number": "12345679"
     }
   ],
   "language": "en",
-  "license": { "url": "https://psychoceramicsproprietrylicenseV1.com" },
+  "license": {
+    "url": "https://psychoceramicsproprietrylicenseV1.com"
+  },
   "provider": "Crossref",
   "publisher": {
-    "id": "https://api.crossref.org/members/7822",
     "name": "Test accounts"
   },
   "references": [
     {
       "key": "ref0",
       "id": "https://doi.org/10.1183/09031936.03.00057003",
-      "title": "New concepts of the pathogenesis of cystic fibrosis lung disease",
-      "publicationYear": "2004",
-      "unstructured": "1. Boucher RC (2004) New concepts of the pathogenesis of cystic fibrosis lung disease. Eur Resp J 23: 146-158."
+      "reference": "1. Boucher RC (2004) New concepts of the pathogenesis of cystic fibrosis lung disease. Eur Resp J 23: 146-158."
     },
     {
       "key": "ref1",
       "id": "https://doi.org/10.1172/jci0215217",
-      "title": "Mucus clearance as a primary innate defense mechanism for mammalian airways",
-      "publicationYear": "2002",
-      "unstructured": "2. Knowles MR, Boucher RC (2002) Mucus clearance as a primary innate defense mechanism for mammalian airways. J Clin Investig 109: 571-577."
+      "reference": "2. Knowles MR, Boucher RC (2002) Mucus clearance as a primary innate defense mechanism for mammalian airways. J Clin Investig 109: 571-577."
     },
     {
       "key": "ref2",
       "id": "https://doi.org/10.1097/aci.0b013e3280114eef",
-      "title": "Mucociliary clearance - a critical upper airway host defense mechanism and methods of assessment",
-      "publicationYear": "2007",
-      "unstructured": "3. Antunes MB, Cohen NA (2007) Mucociliary clearance - a critical upper airway host defense mechanism and methods of assessment. Curr Opin Allergy Clin Immunol 7: 5-10."
+      "reference": "3. Antunes MB, Cohen NA (2007) Mucociliary clearance - a critical upper airway host defense mechanism and methods of assessment. Curr Opin Allergy Clin Immunol 7: 5-10."
     },
     {
       "key": "ref3",
       "id": "https://doi.org/10.1126/science.2475911",
-      "title": "Identification of the Cystic-Fibrosis Gene - Cloning and Characterization of Complementary-Dna",
-      "publicationYear": "1989",
-      "unstructured": "4. Riordan JR, Rommens JM, Kerem BS, Alon N, Rozmahel R, et al. (1989) Identification of the Cystic-Fibrosis Gene - Cloning and Characterization of Complementary-Dna. Science 245: 1066-1072."
+      "reference": "4. Riordan JR, Rommens JM, Kerem BS, Alon N, Rozmahel R, et al. (1989) Identification of the Cystic-Fibrosis Gene - Cloning and Characterization of Complementary-Dna. Science 245: 1066-1072."
     },
     {
       "key": "ref4",
       "id": "https://doi.org/10.1126/science.2772657",
-      "title": "Identification of the Cystic-Fibrosis Gene - Chromosome Walking and Jumping",
-      "publicationYear": "1989",
-      "unstructured": "5. Rommens JM, Iannuzzi MC, Kerem BS, Drumm ML, Melmer G, et al. (1989) Identification of the Cystic-Fibrosis Gene - Chromosome Walking and Jumping. Science 245: 1059-1065."
+      "reference": "5. Rommens JM, Iannuzzi MC, Kerem BS, Drumm ML, Melmer G, et al. (1989) Identification of the Cystic-Fibrosis Gene - Chromosome Walking and Jumping. Science 245: 1059-1065."
     },
     {
       "key": "ref5",
       "id": "https://doi.org/10.1002/humu.10041",
-      "title": "Cystic fibrosis: A worldwide analysis of CFTR mutations - Correlation with incidence data and application to screening",
-      "publicationYear": "2002",
-      "unstructured": "6. Bobadilla JL, Macek M, Fine JP, Farrell PM (2002) Cystic fibrosis: A worldwide analysis of CFTR mutations - Correlation with incidence data and application to screening. Human Mutation 19: 575-606."
+      "reference": "6. Bobadilla JL, Macek M, Fine JP, Farrell PM (2002) Cystic fibrosis: A worldwide analysis of CFTR mutations - Correlation with incidence data and application to screening. Human Mutation 19: 575-606."
     },
     {
       "key": "ref6",
       "id": "https://doi.org/10.1074/jbc.271.13.7261",
-      "title": "Alteration of the cystic fibrosis transmembrane conductance regulator folding pathway - Effects of the Delta F508 mutation on the thermodynamic stability and folding yield of NBD1",
-      "publicationYear": "1996",
-      "unstructured": "7. Qu BH, Thomas PJ (1996) Alteration of the cystic fibrosis transmembrane conductance regulator folding pathway - Effects of the Delta F508 mutation on the thermodynamic stability and folding yield of NBD1. J Biol Chem 271: 7261-7264."
+      "reference": "7. Qu BH, Thomas PJ (1996) Alteration of the cystic fibrosis transmembrane conductance regulator folding pathway - Effects of the Delta F508 mutation on the thermodynamic stability and folding yield of NBD1. J Biol Chem 271: 7261-7264."
     }
   ],
   "relations": [
@@ -116,10 +102,6 @@
       "type": "IsPartOf"
     }
   ],
-  "titles": [
-    {
-      "title": "Toward a Unified Theory of High-Energy Metaphysics: Silly String Theory"
-    }
-  ],
+  "title": "Toward a Unified Theory of High-Energy Metaphysics: Silly String Theory",
   "url": "https://ojs33.crossref.publicknowledgeproject.org/index.php/test/article/view/2"
 }

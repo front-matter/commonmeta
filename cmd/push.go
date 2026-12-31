@@ -4,8 +4,7 @@ Copyright © 2024-2025 Front Matter <info@front-matter.io>
 package cmd
 
 import (
-	"bytes"
-	"encoding/json"
+	"encoding/json/v2"
 	"fmt"
 	"os"
 	"strings"
@@ -16,7 +15,7 @@ import (
 	"github.com/front-matter/commonmeta/csl"
 	"github.com/front-matter/commonmeta/datacite"
 	"github.com/front-matter/commonmeta/inveniordm"
-	"github.com/front-matter/commonmeta/jsonfeed"
+	"github.com/front-matter/commonmeta/jsonutils"
 	"golang.org/x/time/rate"
 
 	"github.com/front-matter/commonmeta/crossref"
@@ -66,7 +65,6 @@ commonmeta push --sample -f crossref -t inveniordm -h rogue-scholar.org --token 
 		hasAward, _ := cmd.Flags().GetBool("has-award")
 		hasLicense, _ := cmd.Flags().GetBool("has-license")
 		hasArchive, _ := cmd.Flags().GetBool("has-archive")
-		isArchived, _ := cmd.Flags().GetBool("is-archived")
 		sample, _ := cmd.Flags().GetBool("sample")
 
 		depositor, _ := cmd.Flags().GetString("depositor")
@@ -102,8 +100,6 @@ commonmeta push --sample -f crossref -t inveniordm -h rogue-scholar.org --token 
 			rl := rate.NewLimiter(rate.Every(10*time.Second), 100)
 			client := inveniordm.NewClient(rl, fromHost)
 			data, err = inveniordm.FetchAll(number, page, fromToken, community, subject, type_, year, language, orcid, affiliation, ror, hasORCID, hasROR, match, client)
-		} else if from == "jsonfeed" {
-			data, err = jsonfeed.FetchAll(number, page, community, isArchived)
 		} else if str != "" && from == "commonmeta" {
 			data, err = commonmeta.LoadAll(str)
 		} else if str != "" && from == "crossref" {
@@ -114,8 +110,6 @@ commonmeta push --sample -f crossref -t inveniordm -h rogue-scholar.org --token 
 			data, err = datacite.LoadAll(str, match)
 		} else if str != "" && from == "inveniordm" {
 			data, err = inveniordm.LoadAll(str, match)
-		} else if str != "" && from == "jsonfeed" {
-			data, err = jsonfeed.LoadAll(str)
 		} else if str != "" && from == "csl" {
 			data, err = csl.LoadAll(str)
 		} else {
@@ -163,14 +157,16 @@ commonmeta push --sample -f crossref -t inveniordm -h rogue-scholar.org --token 
 		}
 
 		var output []byte
-		var out bytes.Buffer
 		output, err = json.Marshal(records)
 		if err != nil {
 			cmd.PrintErr(err)
 		}
 
-		json.Indent(&out, output, "", "  ")
-		cmd.Println(out.String())
+		out, indentErr := jsonutils.Indent(output)
+		if indentErr != nil {
+			cmd.PrintErrln(indentErr)
+		}
+		cmd.Println(string(out))
 
 		if err != nil {
 			cmd.PrintErr(err)

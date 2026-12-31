@@ -3,14 +3,16 @@ package commonmeta
 import (
 	"bufio"
 	"bytes"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 
 	"github.com/front-matter/commonmeta/schemautils"
 	"github.com/front-matter/commonmeta/utils"
-	"gopkg.in/yaml.v3"
+	"sigs.k8s.io/yaml"
 )
 
 type Writer struct {
@@ -26,12 +28,12 @@ func NewWriter(w io.Writer) *Writer {
 
 // Write writes commonmeta metadata.
 func Write(data Data) ([]byte, error) {
-	output, err := json.Marshal(data)
+	output, err := json.Marshal(Normalize(data))
 	if err != nil {
-		fmt.Println(err)
+		return nil, fmt.Errorf("writing commonmeta: %w", err)
 	}
-	err = schemautils.JSONSchemaErrors(output)
-	if err != nil {
+	// commonmeta documents are lists
+	if err := schemautils.JSONSchemaErrors(slices.Concat([]byte("["), output, []byte("]"))); err != nil {
 		return nil, err
 	}
 	return output, nil
@@ -41,16 +43,25 @@ func Write(data Data) ([]byte, error) {
 func WriteAll(list []Data, extension string) ([]byte, error) {
 	var output []byte
 	var err error
+	works := make([]Data, len(list))
+	for i, v := range list {
+		works[i] = Normalize(v)
+	}
 	switch extension {
 	case ".yaml":
-		output, err = yaml.Marshal(list)
+		output, err = json.Marshal(works)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("writing commonmeta: %w", err)
+		}
+		// convert from JSON to use the field names of the schema
+		output, err = yaml.JSONToYAML(output)
+		if err != nil {
+			return nil, fmt.Errorf("writing commonmeta: %w", err)
 		}
 	case ".json":
-		output, err = json.Marshal(list)
+		output, err = json.Marshal(works)
 		if err != nil {
-			fmt.Println(err)
+			return nil, fmt.Errorf("writing commonmeta: %w", err)
 		}
 		err = schemautils.JSONSchemaErrors(output)
 		if err != nil {
@@ -58,15 +69,15 @@ func WriteAll(list []Data, extension string) ([]byte, error) {
 		}
 	case ".jsonl":
 		buffer := &bytes.Buffer{}
-		encoder := json.NewEncoder(buffer)
-		for _, item := range list {
-			err = encoder.Encode(item)
+		encoder := jsontext.NewEncoder(buffer)
+		for _, item := range works {
+			err = json.MarshalEncode(encoder, item)
 			if err != nil {
-				fmt.Println(err)
+				return nil, fmt.Errorf("writing commonmeta: %w", err)
 			}
 		}
 		output = buffer.Bytes()
-	case ".sql":
+	case ".sqlite":
 		buffer := &bytes.Buffer{}
 		// Create a TABLE definition for ROR organizations optimized for SQLite
 		tableDef := `-- ROR Organizations SQL Schema

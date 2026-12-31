@@ -56,7 +56,7 @@ type Account struct {
 // CMToCRMappings maps Commonmeta types to Crossref types
 // source: http://api.crossref.org/types
 var CMToCRMappings = map[string]string{
-	"Article":            "PostedContent",
+	"Preprint":           "PostedContent",
 	"BlogPost":           "PostedContent",
 	"BookChapter":        "BookChapter",
 	"BookSeries":         "BookSeries",
@@ -99,8 +99,16 @@ var CMToCRCitationMappings = map[string]string{
 	"Report":             "report",
 	"Software":           "software",
 	"Standard":           "standard",
-	"Webpage":            "web_resource",
+	"WebPage":            "web_resource",
 	"Other":              "other",
+}
+
+// newAbstract returns an abstract in JATS format.
+func newAbstract(text string) Abstract {
+	return Abstract{
+		Xmlns: "http://www.ncbi.nlm.nih.gov/JATS1",
+		P:     []P{{Text: text}},
+	}
 }
 
 // Convert converts Commonmeta metadata to Crossrefxml metadata
@@ -108,18 +116,12 @@ func Convert(data commonmeta.Data) (Body, error) {
 	c := Body{}
 
 	abstract := []Abstract{}
-	if len(data.Descriptions) > 0 {
-		for _, description := range data.Descriptions {
-			if description.Type == "Abstract" {
-				p := []P{}
-				p = append(p, P{
-					Text: description.Description,
-				})
-				abstract = append(abstract, Abstract{
-					Xmlns: "http://www.ncbi.nlm.nih.gov/JATS1",
-					P:     p,
-				})
-			}
+	if data.Description != "" {
+		abstract = append(abstract, newAbstract(data.Description))
+	}
+	for _, v := range data.AdditionalDescriptions {
+		if v.Type == "Abstract" {
+			abstract = append(abstract, newAbstract(v.Description))
 		}
 	}
 	personName := []PersonName{}
@@ -135,17 +137,17 @@ func Convert(data commonmeta.Data) (Body, error) {
 				organization = append(organization, Organization{
 					ContributorRole: contributorRole,
 					Sequence:        sequence,
-					Text:            contributor.Name,
+					Text:            contributor.Name(),
 				})
 			} else {
-				if len(contributor.Affiliations) > 0 {
+				if len(contributor.Affiliations()) > 0 {
 					institution := []Institution{}
-					for _, a := range contributor.Affiliations {
+					for _, a := range contributor.Affiliations() {
 						if a.Name != "" {
-							if a.ID != "" {
+							if a.IdentifierType == "ROR" {
 								institutionID := InstitutionID{
 									Type: "ror",
-									Text: a.ID,
+									Text: a.Identifier,
 								}
 								institution = append(institution, Institution{
 									InstitutionID:   &institutionID,
@@ -164,18 +166,18 @@ func Convert(data commonmeta.Data) (Body, error) {
 					personName = append(personName, PersonName{
 						ContributorRole: contributorRole,
 						Sequence:        sequence,
-						ORCID:           contributor.ID,
-						GivenName:       contributor.GivenName,
-						Surname:         contributor.FamilyName,
+						ORCID:           contributor.ID(),
+						GivenName:       contributor.GivenName(),
+						Surname:         contributor.FamilyName(),
 						Affiliations:    &affiliations,
 					})
 				} else {
 					personName = append(personName, PersonName{
 						ContributorRole: contributorRole,
 						Sequence:        sequence,
-						ORCID:           contributor.ID,
-						GivenName:       contributor.GivenName,
-						Surname:         contributor.FamilyName,
+						ORCID:           contributor.ID(),
+						GivenName:       contributor.GivenName(),
+						Surname:         contributor.FamilyName(),
 					})
 				}
 			}
@@ -207,10 +209,10 @@ func Convert(data commonmeta.Data) (Body, error) {
 	}
 
 	var issn []ISSN
-	if data.Container.IdentifierType == "issn" {
+	if v := data.Container.Identifier("ISSN"); v != "" {
 		issn = append(issn, ISSN{
 			MediaType: "electronic",
-			Text:      data.Container.Identifier,
+			Text:      v,
 		})
 	}
 
@@ -246,18 +248,18 @@ func Convert(data commonmeta.Data) (Body, error) {
 		for _, fundingReference := range data.FundingReferences {
 			a := []Assertion{}
 			f := Assertion{}
-			if fundingReference.FunderIdentifier != "" {
-				_, type_ := utils.ValidateID(fundingReference.FunderIdentifier)
+			if fundingReference.FunderID != "" {
+				_, type_ := utils.ValidateID(fundingReference.FunderID)
 				switch type_ {
 				case "ROR":
 					f = Assertion{
 						Name: "ror",
-						Text: fundingReference.FunderIdentifier,
+						Text: fundingReference.FunderID,
 					}
 				case "Crossref Funder ID":
 					fi := Assertion{
 						Name: "funder_identifier",
-						Text: fundingReference.FunderIdentifier,
+						Text: fundingReference.FunderID,
 					}
 					f = Assertion{
 						Name:      "funder_name",
@@ -273,10 +275,10 @@ func Convert(data commonmeta.Data) (Body, error) {
 				}
 			}
 			a = append(a, f)
-			if fundingReference.AwardNumber != "" {
+			if fundingReference.GrantNumber != "" {
 				f = Assertion{
 					Name: "award_number",
-					Text: fundingReference.AwardNumber,
+					Text: fundingReference.GrantNumber,
 				}
 				a = append(a, f)
 			}
@@ -383,38 +385,32 @@ func Convert(data commonmeta.Data) (Body, error) {
 					DOI: &DOI{
 						Text: d,
 					},
-					ArticleTitle:       v.Title,
-					CYear:              v.PublicationYear,
-					UnstructedCitation: v.Unstructured,
+					UnstructedCitation: v.Reference,
 				})
-			} else if v.Unstructured != "" {
+			} else if v.Reference != "" {
 				citationList.Citation = append(citationList.Citation, Citation{
 					Key:                key,
 					Type:               type_,
-					ArticleTitle:       v.Title,
-					CYear:              v.PublicationYear,
-					UnstructedCitation: v.Unstructured,
+					UnstructedCitation: v.Reference,
 				})
 			}
 		}
 	}
 
 	titles := Titles{}
-	if len(data.Titles) > 0 {
-		for _, title := range data.Titles {
-			if title.Type == "Subtitle" {
-				titles.Subtitle = title.Title
-			} else if title.Type == "TranslatedTitle" {
-				titles.OriginalLanguageTitle.Text = title.Title
-				titles.OriginalLanguageTitle.Language = title.Language
-			} else {
-				titles.Title = title.Title
-			}
+	titles.Title = data.Title
+	for _, title := range data.AdditionalTitles {
+		switch title.Type {
+		case "Subtitle":
+			titles.Subtitle = title.Title
+		case "TranslatedTitle":
+			titles.OriginalLanguageTitle.Text = title.Title
+			titles.OriginalLanguageTitle.Language = title.Language
 		}
 	}
 
 	switch data.Type {
-	case "Article", "BlogPost":
+	case "Preprint", "BlogPost":
 		var groupTitle string
 		if len(data.Subjects) > 0 {
 			for _, v := range data.Subjects {
@@ -425,8 +421,8 @@ func Convert(data commonmeta.Data) (Body, error) {
 			}
 		}
 		var postedDate PostedDate
-		if len(data.Date.Published) > 0 {
-			datePublished := dateutils.GetFormattedDateStruct(data.Date.Published)
+		if len(data.DatePublished) > 0 {
+			datePublished := dateutils.GetFormattedDateStruct(data.DatePublished)
 			postedDate = PostedDate{
 				MediaType: "online",
 				Year:      datePublished.Year,
@@ -467,9 +463,9 @@ func Convert(data commonmeta.Data) (Body, error) {
 			//PersonName: 		personName,
 			Titles: titles,
 			// ApprovalDate: ApprovalDate{
-			// 	Year:  data.Date.Published.Year,
-			// 	Month: data.Date.Published.Month,
-			// 	Day:   data.Date.Published.Day,
+			// 	Year:  data.DatePublished.Year,
+			// 	Month: data.DatePublished.Month,
+			// 	Day:   data.DatePublished.Day,
 			// },
 			// Version:      data.Version,
 			DOIData:      doiData,
@@ -492,7 +488,7 @@ func Convert(data commonmeta.Data) (Body, error) {
 				DOIData: doiData,
 				// Pages:
 				Program: program,
-				// PublicationDate: data.Date.Published,
+				// PublicationDate: data.DatePublished,
 				// PublisherItem: PublisherItem{
 				// 	ItemNumber: itemNumber,
 				// },

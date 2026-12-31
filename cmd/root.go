@@ -18,7 +18,7 @@ var rootCmd = &cobra.Command{
 	Short:   "Convert scholarly metadata between formats",
 	Long: `Convert scholarly metadata between formats. Currently
 supported formats include Crossref, DataCite, Schema.org, OpenAlex, CSL, InvenioRDM,
-JSON Feed, and ROR. Example usage:
+and ROR. Example usage:
 
 commonmeta convert 10.5555/12345678
 commonmeta convert org 10.5555/12345678`,
@@ -67,7 +67,6 @@ func init() {
 	rootCmd.PersistentFlags().BoolP("has-award", "", false, "has award")
 	rootCmd.PersistentFlags().BoolP("has-license", "", false, "has license")
 	rootCmd.PersistentFlags().BoolP("has-archive", "", false, "has archive")
-	rootCmd.PersistentFlags().BoolP("is-archived", "", true, "is archived")
 	rootCmd.PersistentFlags().BoolP("vocabulary", "", false, "with vocabulary")
 	rootCmd.PersistentFlags().BoolP("match", "", true, "enable matching")
 
@@ -82,7 +81,7 @@ func init() {
 	rootCmd.PersistentFlags().StringP("registrant", "", "", "Crossref account registrant")
 	rootCmd.PersistentFlags().StringP("host", "", "", "InvenioRDM host")
 	rootCmd.PersistentFlags().StringP("token", "", "", "API token")
-	rootCmd.PersistentFlags().StringP("password", "", "", "DataCite client password")
 	rootCmd.PersistentFlags().StringP("legacyKey", "", "", "Legacy API token")
+	rootCmd.PersistentFlags().StringP("password", "", "", "DataCite client password")
 	rootCmd.PersistentFlags().StringP("action", "", "", "Action")
 }

@@ -1,7 +1,7 @@
 package spdx
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"fmt"
 	"net/url"
 	"os"
@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/front-matter/commonmeta/fileutils"
+	"github.com/front-matter/commonmeta/jsonutils"
 	"github.com/front-matter/commonmeta/vocabularies"
 )
 
@@ -56,7 +57,7 @@ func FetchAll() ([]License, error) {
 		return list, fmt.Errorf("error writing json file: %w", err)
 	}
 
-	err = json.Unmarshal(output, &content)
+	err = json.Unmarshal(output, &content, jsonutils.External)
 	if err != nil {
 		return list, fmt.Errorf("error parsing json data: %w", err)
 	}
@@ -73,7 +74,7 @@ func LoadBuiltin() ([]License, error) {
 	if err != nil {
 		return nil, fmt.Errorf("error loading spdx file: %w", err)
 	}
-	err = json.Unmarshal(bytes, &content)
+	err = json.Unmarshal(bytes, &content, jsonutils.External)
 	if err != nil {
 		return nil, fmt.Errorf("error parsing spdx data: %w", err)
 	}
@@ -101,7 +102,7 @@ func LoadJSON(version string) ([]SPDX, error) {
 		}
 	}
 
-	err = json.Unmarshal(bytes, &list)
+	err = json.Unmarshal(bytes, &list, jsonutils.External)
 	if err != nil {
 		return nil, fmt.Errorf("error parsing json data: %w", err)
 	}

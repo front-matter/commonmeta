@@ -2,7 +2,8 @@
 package datacite
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -18,6 +19,7 @@ import (
 	"github.com/front-matter/commonmeta/commonmeta"
 	"github.com/front-matter/commonmeta/dateutils"
 	"github.com/front-matter/commonmeta/doiutils"
+	"github.com/front-matter/commonmeta/jsonutils"
 	"github.com/front-matter/commonmeta/ror"
 
 	"github.com/front-matter/commonmeta/utils"
@@ -59,7 +61,7 @@ type Content struct {
 	Creators        []ContentContributor   `json:"creators"`
 	Contributors    []ContentContributor   `json:"contributors"`
 	PublicationYear interface{}            `json:"publicationYear"`
-	Publisher       json.RawMessage        `json:"publisher"`
+	Publisher       jsontext.Value         `json:"publisher"`
 	GeoLocations    []GeoLocationInterface `json:"geoLocations,omitempty"`
 }
 
@@ -70,7 +72,7 @@ type Data struct {
 // ContentContributor represents a creator or contributor in the DataCite JSONAPI response.
 type ContentContributor struct {
 	*Contributor
-	Affiliation json.RawMessage `json:"affiliation,omitempty"`
+	Affiliation jsontext.Value `json:"affiliation,omitempty"`
 }
 
 type Affiliation struct {
@@ -137,15 +139,15 @@ type GeoLocation struct {
 }
 
 type GeoLocationBox struct {
-	WestBoundLongitude float64 `json:"westBoundLongitude,string,omitempty"`
-	EastBoundLongitude float64 `json:"eastBoundLongitude,string,omitempty"`
-	SouthBoundLatitude float64 `json:"southBoundLatitude,string,omitempty"`
-	NorthBoundLatitude float64 `json:"northBoundLatitude,string,omitempty"`
+	WestBoundLongitude float64 `json:"westBoundLongitude,string,omitzero"`
+	EastBoundLongitude float64 `json:"eastBoundLongitude,string,omitzero"`
+	SouthBoundLatitude float64 `json:"southBoundLatitude,string,omitzero"`
+	NorthBoundLatitude float64 `json:"northBoundLatitude,string,omitzero"`
 }
 
 type GeoLocationPoint struct {
-	PointLongitude float64 `json:"pointLongitude,string,omitempty"`
-	PointLatitude  float64 `json:"pointLatitude,string,omitempty"`
+	PointLongitude float64 `json:"pointLongitude,string,omitzero"`
+	PointLatitude  float64 `json:"pointLatitude,string,omitzero"`
 }
 
 type GeoLocationInterface struct {
@@ -155,15 +157,15 @@ type GeoLocationInterface struct {
 }
 
 type GeoLocationBoxInterface struct {
-	WestBoundLongitude interface{} `json:"westBoundLongitude,string,omitempty"`
-	EastBoundLongitude interface{} `json:"eastBoundLongitude,string,omitempty"`
-	SouthBoundLatitude interface{} `json:"southBoundLatitude,string,omitempty"`
-	NorthBoundLatitude interface{} `json:"northBoundLatitude,string,omitempty"`
+	WestBoundLongitude interface{} `json:"westBoundLongitude,omitempty"`
+	EastBoundLongitude interface{} `json:"eastBoundLongitude,omitempty"`
+	SouthBoundLatitude interface{} `json:"southBoundLatitude,omitempty"`
+	NorthBoundLatitude interface{} `json:"northBoundLatitude,omitempty"`
 }
 
 type GeoLocationPointInterface struct {
-	PointLongitude interface{} `json:"pointLongitude,string,omitempty"`
-	PointLatitude  interface{} `json:"pointLatitude,string,omitempty"`
+	PointLongitude interface{} `json:"pointLongitude,omitempty"`
+	PointLatitude  interface{} `json:"pointLatitude,omitempty"`
 }
 
 type GeoCoordinate float64
@@ -224,6 +226,7 @@ type Types struct {
 // DCToCMMappings maps DataCite resource types to Commonmeta types
 // source: https://github.com/datacite/schema/blob/master/source/meta/kernel-4/include/datacite-resourceType-v4.xsd
 var DCToCMMappings = map[string]string{
+	"Award":                 "Grant",
 	"Audiovisual":           "Audiovisual",
 	"BlogPosting":           "BlogPost",
 	"Book":                  "Book",
@@ -246,7 +249,7 @@ var DCToCMMappings = map[string]string{
 	"PeerReview":            "PeerReview",
 	"PhysicalObject":        "PhysicalObject",
 	"Poster":                "Poster",
-	"Preprint":              "Article",
+	"Preprint":              "Preprint",
 	"Report":                "Report",
 	"Service":               "Service",
 	"Software":              "Software",
@@ -260,7 +263,7 @@ var DCToCMMappings = map[string]string{
 }
 
 var CMToDCMappings = map[string]string{
-	"Article":               "Preprint",
+	"Preprint":              "Preprint",
 	"Audiovisual":           "Audiovisual",
 	"BlogPost":              "Preprint",
 	"Book":                  "Book",
@@ -297,13 +300,24 @@ var CMToDCMappings = map[string]string{
 // DataciteToCMRelationTypeMappings maps Datacite relation_types to Commonmeta relation_types
 var DataciteToCMRelationTypeMappings = map[string]string{
 	"Reviews":      "IsReviewOf",
-	"IsReviewedby": "HasReview",
+	"IsReviewedBy": "HasReview",
 }
 
 // CMToDataciteRelationTypeMappings maps Commonmeta relation_types to Datacite relation_types
 var CMToDataciteRelationTypeMappings = map[string]string{
 	"IsReviewOf": "Reviews",
-	"HasReview":  "IsReviewedby",
+	"HasReview":  "IsReviewedBy",
+}
+
+// ContainerTypes maps DataCite container types to Commonmeta container types
+var ContainerTypes = map[string]string{
+	"Book":           "Book",
+	"BookSeries":     "BookSeries",
+	"DataRepository": "DataRepository",
+	"Journal":        "Journal",
+	"Proceedings":    "Proceedings",
+	"Repository":     "Repository",
+	"Series":         "Series",
 }
 
 // Fetch fetches DataCite metadata for a given DOI and returns Commonmeta metadata.
@@ -431,7 +445,7 @@ func Get(id string) (Content, error) {
 	if err != nil {
 		return response.Data.Attributes, err
 	}
-	err = json.Unmarshal(body, &response)
+	err = json.Unmarshal(body, &response, jsonutils.Partial)
 	if err != nil {
 		fmt.Println("error:", err)
 	}
@@ -457,21 +471,20 @@ func Read(content Content, match bool) (commonmeta.Data, error) {
 	}
 
 	data.Container = commonmeta.Container{
-		Identifier:     content.Container.Identifier,
-		IdentifierType: content.Container.IdentifierType,
-		Type:           content.Container.Type,
-		Title:          content.Container.Title,
-		Volume:         content.Container.Volume,
-		Issue:          content.Container.Issue,
-		FirstPage:      content.Container.FirstPage,
-		LastPage:       content.Container.LastPage,
+		Identifiers: commonmeta.ContainerIdentifiers(content.Container.Identifier, content.Container.IdentifierType),
+		Type:        ContainerTypes[content.Container.Type],
+		Title:       content.Container.Title,
+		Volume:      content.Container.Volume,
+		Issue:       content.Container.Issue,
+		FirstPage:   content.Container.FirstPage,
+		LastPage:    content.Container.LastPage,
 	}
 
 	for _, v := range content.Creators {
 		if v.Name != "" || v.GivenName != "" || v.FamilyName != "" {
 			contributor := GetContributor(v, match)
 			containsID := slices.ContainsFunc(data.Contributors, func(e commonmeta.Contributor) bool {
-				return e.ID != "" && e.ID == contributor.ID
+				return e.ID() != "" && e.ID() == contributor.ID()
 			})
 			if !containsID {
 				data.Contributors = append(data.Contributors, contributor)
@@ -484,7 +497,7 @@ func Read(content Content, match bool) (commonmeta.Data, error) {
 		if v.Name != "" || v.GivenName != "" || v.FamilyName != "" {
 			contributor := GetContributor(v, match)
 			containsID := slices.ContainsFunc(data.Contributors, func(e commonmeta.Contributor) bool {
-				return e.ID != "" && e.ID == contributor.ID
+				return e.ID() != "" && e.ID() == contributor.ID()
 			})
 			if !containsID {
 				data.Contributors = append(data.Contributors, contributor)
@@ -494,74 +507,63 @@ func Read(content Content, match bool) (commonmeta.Data, error) {
 
 	for _, v := range content.Dates {
 		if v.DateType == "Accepted" {
-			data.Date.Accepted = dateutils.ParseDateTime(v.Date)
+			data.Dates.Accepted = dateutils.ParseDateTime(v.Date)
 		}
 		if v.DateType == "Available" {
-			data.Date.Available = dateutils.ParseDateTime(v.Date)
+			data.Dates.Available = dateutils.ParseDateTime(v.Date)
 		}
 		if v.DateType == "Collected" {
-			data.Date.Collected = dateutils.ParseDateTime(v.Date)
+			data.Dates.Collected = dateutils.ParseDateTime(v.Date)
 		}
 		if v.DateType == "Created" {
-			data.Date.Created = dateutils.ParseDateTime(v.Date)
+			data.Dates.Created = dateutils.ParseDateTime(v.Date)
 		}
 		if v.DateType == "Issued" {
-			data.Date.Published = dateutils.ParseDateTime(v.Date)
+			data.DatePublished = dateutils.ParseDateTime(v.Date)
 		} else if v.DateType == "Published" {
-			data.Date.Published = dateutils.ParseDateTime(v.Date)
+			data.DatePublished = dateutils.ParseDateTime(v.Date)
 		}
 		if v.DateType == "Submitted" {
-			data.Date.Submitted = dateutils.ParseDateTime(v.Date)
+			data.Dates.Submitted = dateutils.ParseDateTime(v.Date)
 		}
 		if v.DateType == "Updated" {
-			data.Date.Updated = dateutils.ParseDateTime(v.Date)
+			data.DateUpdated = dateutils.ParseDateTime(v.Date)
 		}
 		if v.DateType == "Valid" {
-			data.Date.Valid = v.Date
+			data.Dates.Valid = v.Date
 		}
 		if v.DateType == "Withdrawn" {
-			data.Date.Withdrawn = dateutils.ParseDateTime(v.Date)
+			data.Dates.Withdrawn = dateutils.ParseDateTime(v.Date)
 		}
 		if v.DateType == "Other" {
-			data.Date.Other = dateutils.ParseDateTime(v.Date)
+			data.Dates.Other = dateutils.ParseDateTime(v.Date)
 		}
 	}
-	if data.Date.Published == "" && content.PublicationYear != nil {
+	if data.DatePublished == "" && content.PublicationYear != nil {
 		switch v := content.PublicationYear.(type) {
 		case string:
-			data.Date.Published = v
+			data.DatePublished = v
 		case float64:
-			data.Date.Published = fmt.Sprintf("%v", v)
+			data.DatePublished = fmt.Sprintf("%v", v)
 		}
 	}
 
 	for _, v := range content.Descriptions {
-		var t string
-		if slices.Contains([]string{"Abstract", "Summary", "Methods", "TechnicalInfo", "Other"}, v.DescriptionType) {
-			t = v.DescriptionType
-		} else {
-			t = "Other"
-		}
-		description := utils.Sanitize(v.Description)
-		data.Descriptions = append(data.Descriptions, commonmeta.Description{
-			Description: description,
-			Type:        t,
-			Language:    v.Lang,
-		})
+		data.AddDescription(utils.Sanitize(v.Description), v.DescriptionType, v.Lang)
 	}
+
+	data.PromoteDescription()
 
 	// Files not yet supported. Sizes and formats are part of the file object,
 	// but can't be mapped directly
 
 	for _, v := range content.FundingReferences {
-		var funderIdentifier, funderIdentifierType, funderName string
+		var funderIdentifier, funderName string
 		if v.FunderIdentifierType == "ROR" {
-			var ok bool
-			funderIdentifier, ok = utils.ValidateROR(v.FunderIdentifier)
-			if !ok {
-				fmt.Println("error validating ROR", err)
+			funderIdentifier = utils.NormalizeROR(v.FunderIdentifier)
+			if funderIdentifier == "" {
+				fmt.Println("error validating ROR", v.FunderIdentifier)
 			}
-			funderIdentifierType = v.FunderIdentifierType
 			funderName = v.FunderName
 		} else if v.FunderIdentifierType == "Crossref Funder ID" || v.FunderIdentifierType == "Wikidata" || v.FunderIdentifierType == "ISNI" {
 			r, err := ror.Search(v.FunderIdentifier)
@@ -569,16 +571,17 @@ func Read(content Content, match bool) (commonmeta.Data, error) {
 				fmt.Println("error looking up funder", err)
 			}
 			funderIdentifier = r.ID
-			funderIdentifierType = "ROR"
 			funderName = ror.GetDisplayName(r)
+		} else {
+			funderIdentifier = utils.NormalizeID(v.FunderIdentifier)
+			funderName = v.FunderName
 		}
 		data.FundingReferences = append(data.FundingReferences, commonmeta.FundingReference{
-			FunderIdentifier:     funderIdentifier,
-			FunderIdentifierType: funderIdentifierType,
-			FunderName:           funderName,
-			AwardNumber:          v.AwardNumber,
-			AwardTitle:           v.AwardTitle,
-			AwardURI:             v.AwardURI,
+			FunderID:    funderIdentifier,
+			FunderName:  funderName,
+			GrantNumber: v.AwardNumber,
+			GrantTitle:  v.AwardTitle,
+			GrantID:     v.AwardURI,
 		})
 	}
 
@@ -590,40 +593,29 @@ func Read(content Content, match bool) (commonmeta.Data, error) {
 		eastBoundLongitude := ParseGeoCoordinate(v.GeoLocationBoxInterface.EastBoundLongitude)
 		southBoundLatitude := ParseGeoCoordinate(v.GeoLocationBoxInterface.SouthBoundLatitude)
 		northBoundLatitude := ParseGeoCoordinate(v.GeoLocationBoxInterface.NorthBoundLatitude)
-		geoLocation := commonmeta.GeoLocation{
-			GeoLocationPlace: v.GeoLocationPlace,
-			GeoLocationPoint: commonmeta.GeoLocationPoint{
-				PointLongitude: pointLongitude,
-				PointLatitude:  pointLatitude,
-			},
-			GeoLocationBox: commonmeta.GeoLocationBox{
-				WestBoundLongitude: westBoundLongitude,
-				EastBoundLongitude: eastBoundLongitude,
-				SouthBoundLatitude: southBoundLatitude,
-				NorthBoundLatitude: northBoundLatitude,
-			},
+		geoLocation := commonmeta.GeoLocation{Place: v.GeoLocationPlace}
+		// missing coordinates are zero
+		if pointLongitude != 0 || pointLatitude != 0 {
+			geoLocation.PointLongitude = &pointLongitude
+			geoLocation.PointLatitude = &pointLatitude
 		}
-		data.GeoLocations = append(data.GeoLocations, &geoLocation)
+		if westBoundLongitude != 0 || eastBoundLongitude != 0 || southBoundLatitude != 0 || northBoundLatitude != 0 {
+			geoLocation.BoxWestLongitude = &westBoundLongitude
+			geoLocation.BoxEastLongitude = &eastBoundLongitude
+			geoLocation.BoxSouthLatitude = &southBoundLatitude
+			geoLocation.BoxNorthLatitude = &northBoundLatitude
+		}
+		data.GeoLocations = append(data.GeoLocations, geoLocation)
 	}
 
 	if len(content.AlternateIdentifiers) > 0 {
 		for _, v := range content.AlternateIdentifiers {
-			identifierType := "Other"
-			if slices.Contains(commonmeta.IdentifierTypes, v.AlternateIdentifierType) {
-				identifierType = v.AlternateIdentifierType
-			}
 			if v.AlternateIdentifier != "" {
-				data.Identifiers = append(data.Identifiers, commonmeta.Identifier{
-					Identifier:     v.AlternateIdentifier,
-					IdentifierType: identifierType,
-				})
+				data.Identifiers = append(data.Identifiers, commonmeta.NewIdentifier(v.AlternateIdentifier, v.AlternateIdentifierType))
 			}
 		}
 	}
-	data.Identifiers = append(data.Identifiers, commonmeta.Identifier{
-		Identifier:     data.ID,
-		IdentifierType: "DOI",
-	})
+	data.Identifiers = append(data.Identifiers, commonmeta.NewIdentifier(data.ID, "DOI"))
 	if len(data.Identifiers) > 1 {
 		data.Identifiers = utils.DedupeSlice(data.Identifiers)
 	}
@@ -631,21 +623,17 @@ func Read(content Content, match bool) (commonmeta.Data, error) {
 	// parse Publisher as either string (up to schema 4.4) or struct (schema 4.5)
 	var publisher Publisher
 	var publisherName string
-	err = json.Unmarshal(content.Publisher, &publisher)
+	err = json.Unmarshal(content.Publisher, &publisher, jsonutils.External)
 	if err != nil {
-		err = json.Unmarshal(content.Publisher, &publisherName)
+		err = json.Unmarshal(content.Publisher, &publisherName, jsonutils.External)
 	}
 	if err != nil {
 		log.Println(err)
 	}
 	if publisher.Name != "" {
-		id := utils.NormalizeROR(publisher.PublisherIdentifier)
-		data.Publisher = commonmeta.Publisher{
-			ID:   id,
-			Name: publisher.Name,
-		}
+		data.Publisher = commonmeta.OrganizationWithID(publisher.PublisherIdentifier, publisher.Name)
 	} else if publisherName != "" {
-		data.Publisher = commonmeta.Publisher{
+		data.Publisher = commonmeta.Organization{
 			Name: publisherName,
 		}
 	}
@@ -726,15 +714,7 @@ func Read(content Content, match bool) (commonmeta.Data, error) {
 	}
 
 	for _, v := range content.Titles {
-		var t string
-		if slices.Contains([]string{"MainTitle", "Subtitle", "TranslatedTitle"}, v.TitleType) {
-			t = v.TitleType
-		}
-		data.Titles = append(data.Titles, commonmeta.Title{
-			Title:    v.Title,
-			Type:     t,
-			Language: v.Lang,
-		})
+		data.AddTitle(v.Title, v.TitleType, v.Lang)
 	}
 
 	data.URL, err = utils.NormalizeURL(content.URL, true, false)
@@ -785,11 +765,11 @@ func GetContributor(v ContentContributor, match bool) commonmeta.Contributor {
 	//parse Affiliation as either slice of string or slice of struct
 	var affiliationStructs []Affiliation
 	var affiliationNames []string
-	var affiliations []*commonmeta.Affiliation
+	var affiliations []commonmeta.Affiliation
 	var err error
-	err = json.Unmarshal(v.Affiliation, &affiliationNames)
+	err = json.Unmarshal(v.Affiliation, &affiliationNames, jsonutils.External)
 	if err != nil {
-		err = json.Unmarshal(v.Affiliation, &affiliationStructs)
+		err = json.Unmarshal(v.Affiliation, &affiliationStructs, jsonutils.External)
 	}
 	if err != nil {
 		log.Println(err)
@@ -805,18 +785,12 @@ func GetContributor(v ContentContributor, match bool) commonmeta.Contributor {
 			if err != nil {
 				fmt.Println("error mapping ROR:", err)
 			}
-			af := commonmeta.Affiliation{
-				ID:         ID,
-				Name:       name,
-				AssertedBy: assertedBy,
-			}
-			affiliations = append(affiliations, &af)
+			af := commonmeta.NewAffiliation(ID, name, assertedBy)
+			affiliations = append(affiliations, af)
 		}
 	} else if len(affiliationNames) > 0 {
-		af := commonmeta.Affiliation{
-			Name: affiliationNames[0],
-		}
-		affiliations = append(affiliations, &af)
+		af := commonmeta.NewAffiliation("", affiliationNames[0], "")
+		affiliations = append(affiliations, af)
 	}
 
 	var roles []string
@@ -825,15 +799,7 @@ func GetContributor(v ContentContributor, match bool) commonmeta.Contributor {
 	} else {
 		roles = append(roles, "Author")
 	}
-	return commonmeta.Contributor{
-		ID:               id,
-		Type:             t,
-		Name:             name,
-		GivenName:        GivenName,
-		FamilyName:       FamilyName,
-		Affiliations:     affiliations,
-		ContributorRoles: roles,
-	}
+	return commonmeta.NewContributor(t, id, GivenName, FamilyName, name, affiliations, roles...)
 }
 
 // GetAll gets the metadata for a list of works from the DataCite API
@@ -868,7 +834,7 @@ func GetAll(number int, page int, client_ string, type_ string, sample bool, yea
 	if err != nil {
 		return content, err
 	}
-	err = json.Unmarshal(body, &response)
+	err = json.Unmarshal(body, &response, jsonutils.Partial)
 	if err != nil {
 		fmt.Println("error:", err)
 	}
@@ -980,8 +946,7 @@ func ReadJSON(filename string) (Content, error) {
 	}
 	defer file.Close()
 
-	decoder := json.NewDecoder(file)
-	err = decoder.Decode(&response)
+	err = json.UnmarshalRead(file, &response, jsonutils.External)
 	if err != nil {
 		return content, err
 	}
@@ -1006,8 +971,7 @@ func ReadJSONList(filename string) ([]Content, error) {
 		return content, errors.New("error reading file")
 	}
 	defer file.Close()
-	decoder := json.NewDecoder(file)
-	err = decoder.Decode(&response)
+	err = json.UnmarshalRead(file, &response, jsonutils.External)
 	if err != nil {
 		return content, err
 	}
@@ -1031,10 +995,10 @@ func ReadJSONLines(filename string) ([]Content, error) {
 	}
 	defer file.Close()
 
-	decoder := json.NewDecoder(file)
+	decoder := jsontext.NewDecoder(file, jsonutils.External)
 	for {
 		var datacite Content
-		if err := decoder.Decode(&datacite); err == io.EOF {
+		if err := json.UnmarshalDecode(decoder, &datacite); err == io.EOF {
 			break
 		} else if err != nil {
 			log.Fatal(err)

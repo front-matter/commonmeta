@@ -3,7 +3,8 @@ package inveniordm
 
 import (
 	"crypto/tls"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -19,6 +20,7 @@ import (
 	"github.com/front-matter/commonmeta/authorutils"
 	"github.com/front-matter/commonmeta/commonmeta"
 	"github.com/front-matter/commonmeta/doiutils"
+	"github.com/front-matter/commonmeta/jsonutils"
 	"github.com/front-matter/commonmeta/ror"
 	"github.com/front-matter/commonmeta/spdx"
 	"github.com/front-matter/commonmeta/utils"
@@ -49,10 +51,10 @@ type Inveniordm struct {
 // customized instances such as Zenodo.
 type Content struct {
 	*Inveniordm
-	ID       interface{}     `json:"id,omitempty"`
-	DOI      string          `json:"doi,omitempty"`
-	Files    json.RawMessage `json:"files,omitempty"`
-	Metadata MetadataJSON    `json:"metadata"`
+	ID       interface{}    `json:"id,omitempty"`
+	DOI      string         `json:"doi,omitempty"`
+	Files    jsontext.Value `json:"files,omitempty"`
+	Metadata MetadataJSON   `json:"metadata"`
 }
 
 type Affiliation struct {
@@ -116,6 +118,10 @@ type AwardTitle struct {
 	En string `json:"en,omitempty"`
 }
 
+type Children struct {
+	Allow bool `json:"allow,omitzero"`
+}
+
 type Communities struct {
 	IDS     []string    `json:"ids"`
 	Default string      `json:"default"`
@@ -130,6 +136,7 @@ type Community struct {
 	Updated      string                 `json:"updated,omitempty"`
 	Metadata     CommunityMetadata      `json:"metadata"`
 	CustomFields *CommunityCustomFields `json:"custom_fields,omitempty"`
+	Children     Children               `json:"children,omitempty"`
 }
 
 // CommunityAccess represents the access policies for a community.
@@ -142,15 +149,15 @@ type CommunityAccess struct {
 
 // CommunityCustomFields represents optional the custom fields for a community.
 type CommunityCustomFields struct {
-	ISSN       string `json:"rs:issn,omitempty"`
-	FeedURL    string `json:"rs:feed_url,omitempty"`
-	FeedFormat string `json:"rs:feed_format,omitempty"`
-	Generator  string `json:"rs:generator,omitempty"`
-	Prefix     string `json:"rs:prefix,omitempty"`
-	License    string `json:"rs:license,omitempty"`
-	Joined     string `json:"rs:joined,omitempty"`
-	Language   string `json:"rs:language,omitempty"`
-	Category   string `json:"rs:category,omitempty"`
+	ISSN       string          `json:"rs:issn,omitempty"`
+	FeedURL    string          `json:"rs:feed_url,omitempty"`
+	FeedFormat VocabularyValue `json:"rs:feed_format,omitempty"`
+	Generator  VocabularyValue `json:"rs:generator,omitempty"`
+	Prefix     VocabularyValue `json:"rs:prefix,omitempty"`
+	License    VocabularyValue `json:"rs:license,omitempty"`
+	Joined     string          `json:"rs:joined,omitempty"`
+	Language   VocabularyValue `json:"rs:language,omitempty"`
+	Category   string          `json:"rs:category,omitempty"`
 }
 
 // CommunityMetadata represents the metadata for a community.
@@ -172,10 +179,31 @@ type Creator struct {
 }
 
 type CustomFields struct {
-	Journal      Journal `json:"journal:journal,omitempty"`
-	ContentHTML  string  `json:"rs:content_html,omitempty"`
-	FeatureImage string  `json:"rs:image,omitempty"`
-	Generator    string  `json:"rs:generator,omitempty"`
+	Journal      Journal         `json:"journal:journal,omitempty"`
+	ContentHTML  string          `json:"rs:content_html,omitempty"`
+	FeatureImage string          `json:"rs:image,omitempty"`
+	Generator    VocabularyValue `json:"rs:generator,omitempty"`
+}
+
+// VocabularyValue is the value of a custom field that comes either as string or
+// as vocabulary entry with an id, depending on the version of the instance.
+type VocabularyValue string
+
+// UnmarshalJSON reads both formats.
+func (g *VocabularyValue) UnmarshalJSON(b []byte) error {
+	var entry struct {
+		ID string `json:"id"`
+	}
+	if err := json.Unmarshal(b, &entry, jsonutils.External); err == nil {
+		*g = VocabularyValue(entry.ID)
+		return nil
+	}
+	var name string
+	if err := json.Unmarshal(b, &name, jsonutils.External); err != nil {
+		return fmt.Errorf("parsing vocabulary value: %w", err)
+	}
+	*g = VocabularyValue(name)
+	return nil
 }
 
 type Date struct {
@@ -184,8 +212,8 @@ type Date struct {
 }
 
 type DateJSON struct {
-	Date string          `json:"date"`
-	Type json.RawMessage `json:"type"`
+	Date string         `json:"date"`
+	Type jsontext.Value `json:"type"`
 }
 
 type DOI struct {
@@ -319,10 +347,10 @@ var InvenioToCMMappings = map[string]string{
 	"plot":                             "Image",
 	"poster":                           "Poster",
 	"presentation":                     "Presentation",
-	"preprint":                         "Article",
+	"preprint":                         "Preprint",
 	"publication":                      "JournalArticle",
 	"publication-annotationcollection": "Collection",
-	"publication-article":              "Article",
+	"publication-article":              "JournalArticle",
 	"publication-blogpost":             "BlogPost",
 	"publication-book":                 "Book",
 	"publication-conferencepaper":      "ProceedingsArticle",
@@ -350,7 +378,7 @@ var InvenioToCMMappings = map[string]string{
 
 // CMTOInvenioMappings maps Commonmeta types to InvenioRDM resource types
 var CMToInvenioMappings = map[string]string{
-	"Article":               "publication-preprint",
+	"Preprint":              "publication-preprint",
 	"Audiovisual":           "video",
 	"BlogPost":              "publication-blogpost",
 	"Book":                  "publication-book",
@@ -390,7 +418,7 @@ var CMToInvenioMappings = map[string]string{
 
 // InvenioToCMIdentifierMappings maps Commonmeta identifier types to InvenioRDM identifier types
 var InvenioToCMIdentifierMappings = map[string]string{
-	"ark":              "Ark",
+	"ark":              "ARK",
 	"arxiv":            "arXiv",
 	"ads":              "Bibcode",
 	"crossreffunderid": "CrossrefFunderID",
@@ -419,7 +447,7 @@ var InvenioToCMIdentifierMappings = map[string]string{
 
 // CMToInvenioIdentifierMappings maps Commonmeta identifier types to InvenioRDM identifier types
 var CMToInvenioIdentifierMappings = map[string]string{
-	"Ark":              "ark",
+	"ARK":              "ark",
 	"arXiv":            "arxiv",
 	"Bibcode":          "ads",
 	"CrossrefFunderID": "crossreffunderid",
@@ -454,7 +482,7 @@ var InvenioToCMRelationTypeMappings = map[string]string{
 	"iscontinuedby":     "IsContinuedBy",
 	"continues":         "Continues",
 	"isnewversionof":    "IsNewVersionOf",
-	"ispreviousversion": "IsPreviousVersion",
+	"ispreviousversion": "IsPreviousVersionOf",
 	"ispartof":          "IsPartOf",
 	"haspart":           "HasPart",
 	"isreferencedby":    "IsReferencedBy",
@@ -465,8 +493,8 @@ var InvenioToCMRelationTypeMappings = map[string]string{
 	"isvariantformof":   "IsVariantFormOf",
 	"isoriginalformof":  "IsOriginalFormOf",
 	"isidenticalto":     "IsIdenticalTo",
-	"isreviewedby":      "IsReviewedBy",
-	"reviews":           "Reviews",
+	"isreviewedby":      "HasReview",
+	"reviews":           "IsReviewOf",
 	"isderivedfrom":     "IsDerivedFrom",
 	"issourceof":        "IsSourceOf",
 	"describes":         "Describes",
@@ -481,37 +509,37 @@ var InvenioToCMRelationTypeMappings = map[string]string{
 
 // CMToInvenioRelationTypeMappings maps Commonmeta relation_types to InvenioRDM relation_types
 var CMToInvenioRelationTypeMappings = map[string]string{
-	"IsCitedBy":         "iscitedby",
-	"Cites":             "cites",
-	"IsSupplementTo":    "issupplementto",
-	"IsSupplementedBy":  "issupplementedby",
-	"IsContinuedBy":     "iscontinuedby",
-	"Continues":         "continues",
-	"IsNewVersionOf":    "isnewversionof",
-	"IsPreviousVersion": "ispreviousversion",
-	"IsPartOf":          "ispartof",
-	"HasPart":           "haspart",
-	"IsReferencedBy":    "isreferencedby",
-	"References":        "references",
-	"IsDocumentedBy":    "isdocumentedby",
-	"Documents":         "documents",
-	"IsCompiledBy":      "iscompiledby",
-	"Compiles":          "compiles",
-	"IsVariantFormOf":   "isvariantformof",
-	"IsOriginalFormOf":  "isoriginalformof",
-	"IsIdenticalTo":     "isidenticalto",
-	"IsReviewOf":        "reviews",
-	"HasReview":         "isreviewedby",
-	"IsDerivedFrom":     "isderivedfrom",
-	"IsSourceOf":        "issourceof",
-	"Describes":         "describes",
-	"IsDescribedBy":     "isdescribedby",
-	"IsMetadataFor":     "ismetadatafor",
-	"HasMetadata":       "hasmetadata",
-	"IsAnnotatedBy":     "isannotatedby",
-	"Annotates":         "annotates",
-	"IsCorrectedBy":     "iscorrectedby",
-	"Corrects":          "corrects",
+	"IsCitedBy":           "iscitedby",
+	"Cites":               "cites",
+	"IsSupplementTo":      "issupplementto",
+	"IsSupplementedBy":    "issupplementedby",
+	"IsContinuedBy":       "iscontinuedby",
+	"Continues":           "continues",
+	"IsNewVersionOf":      "isnewversionof",
+	"IsPreviousVersionOf": "ispreviousversion",
+	"IsPartOf":            "ispartof",
+	"HasPart":             "haspart",
+	"IsReferencedBy":      "isreferencedby",
+	"References":          "references",
+	"IsDocumentedBy":      "isdocumentedby",
+	"Documents":           "documents",
+	"IsCompiledBy":        "iscompiledby",
+	"Compiles":            "compiles",
+	"IsVariantFormOf":     "isvariantformof",
+	"IsOriginalFormOf":    "isoriginalformof",
+	"IsIdenticalTo":       "isidenticalto",
+	"IsReviewOf":          "reviews",
+	"HasReview":           "isreviewedby",
+	"IsDerivedFrom":       "isderivedfrom",
+	"IsSourceOf":          "issourceof",
+	"Describes":           "describes",
+	"IsDescribedBy":       "isdescribedby",
+	"IsMetadataFor":       "ismetadatafor",
+	"HasMetadata":         "hasmetadata",
+	"IsAnnotatedBy":       "isannotatedby",
+	"Annotates":           "annotates",
+	"IsCorrectedBy":       "iscorrectedby",
+	"Corrects":            "corrects",
 }
 
 // LicenseMappings maps InvenioRDM license types to Commonmeta license types
@@ -690,7 +718,7 @@ func Get(id string, client *InvenioRDMClient) (Content, error) {
 	if err != nil {
 		return content, err
 	}
-	err = json.Unmarshal(body, &content)
+	err = json.Unmarshal(body, &content, jsonutils.External)
 	if err != nil {
 		fmt.Println("error:", err)
 	}
@@ -734,7 +762,7 @@ func GetAll(number int, page int, token string, community string, subject string
 	if err != nil {
 		return content, err
 	}
-	err = json.Unmarshal(body, &response)
+	err = json.Unmarshal(body, &response, jsonutils.External)
 	if err != nil {
 		fmt.Println("error:", err)
 	}
@@ -843,7 +871,7 @@ func SearchByDOI(doi string, client *InvenioRDMClient) (string, error) {
 	}
 	defer resp.Body.Close()
 	body, _ := io.ReadAll(resp.Body)
-	err = json.Unmarshal(body, &query)
+	err = json.Unmarshal(body, &query, jsonutils.External)
 	if err != nil {
 		return "", err
 	}
@@ -871,7 +899,7 @@ func SearchBySlug(slug string, type_ string, client *InvenioRDMClient) (string, 
 	defer resp.Body.Close()
 	body, _ := io.ReadAll(resp.Body)
 
-	err = json.Unmarshal(body, &query)
+	err = json.Unmarshal(body, &query, jsonutils.External)
 	if err != nil {
 		return "", err
 	}
@@ -914,7 +942,7 @@ func SearchByType(type_ string, token string, client *InvenioRDMClient) ([]Commu
 	defer resp.Body.Close()
 	body, _ := io.ReadAll(resp.Body)
 
-	err = json.Unmarshal(body, &query)
+	err = json.Unmarshal(body, &query, jsonutils.External)
 	if err != nil {
 		return hits, err
 	}
@@ -928,6 +956,11 @@ func SearchByType(type_ string, token string, client *InvenioRDMClient) ([]Commu
 // Read reads InvenioRDM JSON API response and converts it into Commonmeta metadata.
 func Read(content Content, match bool) (commonmeta.Data, error) {
 	var data commonmeta.Data
+
+	// legacy Zenodo records have none of the fields in Inveniordm
+	if content.Inveniordm == nil {
+		content.Inveniordm = &Inveniordm{}
+	}
 
 	if content.DOI != "" {
 		data.ID = doiutils.NormalizeDOI(content.DOI)
@@ -956,13 +989,12 @@ func Read(content Content, match bool) (commonmeta.Data, error) {
 				}
 				type_ := CommunityTypes[v.Metadata.Type.ID]
 				if type_ == "" {
-					type_ = "Community"
+					type_ = "Other"
 				}
 				data.Container = commonmeta.Container{
-					Identifier:     identifier,
-					IdentifierType: identifierType,
-					Type:           type_,
-					Title:          content.CustomFields.Journal.Title,
+					Identifiers: commonmeta.ContainerIdentifiers(identifier, identifierType),
+					Type:        type_,
+					Title:       content.CustomFields.Journal.Title,
 				}
 				if identifierType == "ISSN" {
 					identifier = utils.ISSNAsURL(identifier)
@@ -994,7 +1026,7 @@ func Read(content Content, match bool) (commonmeta.Data, error) {
 			contributor = GetZenodoContributor(v)
 		}
 		containsID := slices.ContainsFunc(data.Contributors, func(e commonmeta.Contributor) bool {
-			return e.ID != "" && e.ID == contributor.ID
+			return e.ID() != "" && e.ID() == contributor.ID()
 		})
 		if !containsID {
 			data.Contributors = append(data.Contributors, contributor)
@@ -1005,9 +1037,9 @@ func Read(content Content, match bool) (commonmeta.Data, error) {
 		// parse Date as either string or struct
 		var tt Type
 		var ts, t string
-		err := json.Unmarshal(v.Type, &tt)
+		err := json.Unmarshal(v.Type, &tt, jsonutils.External)
 		if err != nil {
-			err = json.Unmarshal(v.Type, &ts)
+			err = json.Unmarshal(v.Type, &ts, jsonutils.External)
 		}
 		if err != nil {
 			log.Println(err)
@@ -1019,70 +1051,47 @@ func Read(content Content, match bool) (commonmeta.Data, error) {
 		}
 
 		if t == "accepted" {
-			data.Date.Accepted = v.Date
+			data.Dates.Accepted = v.Date
 		}
 		if t == "available" {
-			data.Date.Available = v.Date
+			data.Dates.Available = v.Date
 		}
 		if t == "collected" {
-			data.Date.Collected = v.Date
+			data.Dates.Collected = v.Date
 		}
 		if t == "created" {
-			data.Date.Created = v.Date
+			data.Dates.Created = v.Date
 		}
 		if t == "issued" {
-			data.Date.Published = v.Date
+			data.DatePublished = v.Date
 		}
 		if t == "submitted" {
-			data.Date.Submitted = v.Date
+			data.Dates.Submitted = v.Date
 		}
 		if t == "updated" {
-			data.Date.Updated = v.Date
+			data.DateUpdated = v.Date
 		}
 		if t == "valid" {
-			data.Date.Valid = v.Date
+			data.Dates.Valid = v.Date
 		}
 		if t == "withdrawn" {
-			data.Date.Withdrawn = v.Date
+			data.Dates.Withdrawn = v.Date
 		}
 		if t == "other" {
-			data.Date.Other = v.Date
+			data.Dates.Other = v.Date
 		}
 	}
-	if data.Date.Published == "" && content.Metadata.PublicationDate != "" {
-		data.Date.Published = content.Metadata.PublicationDate
+	if data.DatePublished == "" && content.Metadata.PublicationDate != "" {
+		data.DatePublished = content.Metadata.PublicationDate
 	}
 
 	if content.Metadata.Description != "" {
 		description := utils.Sanitize(content.Metadata.Description)
-		data.Descriptions = append(data.Descriptions, commonmeta.Description{
-			Description: description,
-			Type:        "Abstract",
-		})
+		data.AddDescription(description, "Abstract", "")
 	}
 
 	if content.CustomFields.FeatureImage != "" {
-		data.FeatureImage = content.CustomFields.FeatureImage
-	}
-
-	if doiutils.IsRogueScholarDOI(data.ID, "") {
-		doi, _ := doiutils.ValidateDOI(data.ID)
-		data.Files = append(data.Files, commonmeta.File{
-			URL:      fmt.Sprintf("https://api.rogue-scholar.org/posts/%s.md", doi),
-			MimeType: "text/markdown",
-		})
-		data.Files = append(data.Files, commonmeta.File{
-			URL:      fmt.Sprintf("https://api.rogue-scholar.org/posts/%s.pdf", doi),
-			MimeType: "application/pdf",
-		})
-		data.Files = append(data.Files, commonmeta.File{
-			URL:      fmt.Sprintf("https://api.rogue-scholar.org/posts/%s.epub", doi),
-			MimeType: "application/epub+zip",
-		})
-		data.Files = append(data.Files, commonmeta.File{
-			URL:      fmt.Sprintf("https://api.rogue-scholar.org/posts/%s.xml", doi),
-			MimeType: "application/xml",
-		})
+		data.Image = content.CustomFields.FeatureImage
 	}
 
 	if len(content.Metadata.Funding) > 0 {
@@ -1094,29 +1103,23 @@ func Read(content Content, match bool) (commonmeta.Data, error) {
 			awardNumber := v.Award.Number
 			awardURI, _ := utils.ValidateID(v.Award.ID)
 			data.FundingReferences = append(data.FundingReferences, commonmeta.FundingReference{
-				FunderIdentifier:     funderIdentifier,
-				FunderIdentifierType: funderIdentifierType,
-				FunderName:           v.Funder.Name,
-				AwardNumber:          awardNumber,
-				AwardURI:             awardURI,
+				FunderID:    funderIdentifier,
+				FunderName:  v.Funder.Name,
+				GrantNumber: awardNumber,
+				GrantID:     awardURI,
 			})
 		}
 	} else if len(content.Metadata.Grants) > 0 {
 		for _, v := range content.Metadata.Grants {
-			var funderIdentifierType string
 			funderIdentifier := doiutils.NormalizeDOI(v.Funder.DOI)
-			if funderIdentifier != "" {
-				funderIdentifierType = "Crossref Funder ID"
-			}
 			awardNumber := v.Code
 			awardURI, _ := utils.NormalizeURL(v.URL, true, false)
 			data.FundingReferences = append(data.FundingReferences, commonmeta.FundingReference{
-				FunderIdentifier:     funderIdentifier,
-				FunderIdentifierType: funderIdentifierType,
-				FunderName:           v.Funder.Name,
-				AwardNumber:          awardNumber,
-				AwardTitle:           v.Title,
-				AwardURI:             awardURI,
+				FunderID:    funderIdentifier,
+				FunderName:  v.Funder.Name,
+				GrantNumber: awardNumber,
+				GrantTitle:  v.Title,
+				GrantID:     awardURI,
 			})
 		}
 	}
@@ -1145,10 +1148,7 @@ func Read(content Content, match bool) (commonmeta.Data, error) {
 	// 	data.GeoLocations = append(data.GeoLocations, geoLocation)
 	//}
 
-	data.Identifiers = append(data.Identifiers, commonmeta.Identifier{
-		Identifier:     data.ID,
-		IdentifierType: "DOI",
-	})
+	data.Identifiers = append(data.Identifiers, commonmeta.NewIdentifier(data.ID, "DOI"))
 	if len(content.Metadata.Identifiers) > 0 {
 		for _, v := range content.Metadata.Identifiers {
 			identifier := v.Identifier
@@ -1156,20 +1156,14 @@ func Read(content Content, match bool) (commonmeta.Data, error) {
 			if scheme == "URL" {
 				data.URL, _ = utils.NormalizeURL(identifier, true, false)
 			} else if scheme != "" {
-				data.Identifiers = append(data.Identifiers, commonmeta.Identifier{
-					Identifier:     identifier,
-					IdentifierType: scheme,
-				})
+				data.Identifiers = append(data.Identifiers, commonmeta.NewIdentifier(identifier, scheme))
 			}
 		}
 	}
 	if content.ID != nil {
 		switch v := content.ID.(type) {
 		case string:
-			data.Identifiers = append(data.Identifiers, commonmeta.Identifier{
-				Identifier:     v,
-				IdentifierType: "RID",
-			})
+			data.Identifiers = append(data.Identifiers, commonmeta.NewIdentifier(v, "RID"))
 		}
 	}
 
@@ -1190,7 +1184,7 @@ func Read(content Content, match bool) (commonmeta.Data, error) {
 		var licenseURL string
 		licenseID := LicenseMappings[content.Metadata.License.ID]
 		license, _ := spdx.Search(licenseID)
-		if len(license.SeeAlso) == 0 {
+		if len(license.SeeAlso) > 0 {
 			licenseURL = license.SeeAlso[0]
 		}
 		data.License = commonmeta.License{
@@ -1204,12 +1198,12 @@ func Read(content Content, match bool) (commonmeta.Data, error) {
 	}
 
 	if content.Metadata.Publisher != "" {
-		data.Publisher = commonmeta.Publisher{
+		data.Publisher = commonmeta.Organization{
 			Name: content.Metadata.Publisher,
 		}
 	}
 	// workaround until InvenioRDM supports BlogPost type
-	if data.Type == "Article" && (data.Publisher.Name == "Front Matter" || doiutils.IsRogueScholarDOI(data.ID, "")) {
+	if (data.Type == "Preprint" || data.Type == "JournalArticle") && (data.Publisher.Name == "Front Matter" || doiutils.IsRogueScholarDOI(data.ID, "")) {
 		data.Type = "BlogPost"
 	}
 
@@ -1246,8 +1240,8 @@ func Read(content Content, match bool) (commonmeta.Data, error) {
 		for _, v := range content.Metadata.References {
 			id := utils.NormalizeID(v.Identifier)
 			data.References = append(data.References, commonmeta.Reference{
-				ID:           id,
-				Unstructured: v.Reference,
+				ID:        id,
+				Reference: v.Reference,
 			})
 		}
 	}
@@ -1276,16 +1270,14 @@ func Read(content Content, match bool) (commonmeta.Data, error) {
 	}
 
 	if content.Metadata.Title != "" {
-		data.Titles = append(data.Titles, commonmeta.Title{
-			Title: content.Metadata.Title,
-		})
+		data.AddTitle(content.Metadata.Title, "", "")
 	}
 
 	data.Version = content.Metadata.Version
 
 	// optional full text content
 	if content.CustomFields.ContentHTML != "" {
-		data.ContentHTML = content.CustomFields.ContentHTML
+		data.Content = content.CustomFields.ContentHTML
 	}
 
 	return data, nil
@@ -1318,8 +1310,7 @@ func ReadJSON(filename string) (Content, error) {
 	}
 	defer file.Close()
 
-	decoder := json.NewDecoder(file)
-	err = decoder.Decode(&content)
+	err = json.UnmarshalRead(file, &content, jsonutils.External)
 	return content, err
 }
 
@@ -1336,8 +1327,7 @@ func ReadJSONList(filename string) ([]Content, error) {
 		return content, errors.New("error reading file")
 	}
 	defer file.Close()
-	decoder := json.NewDecoder(file)
-	err = decoder.Decode(&content)
+	err = json.UnmarshalRead(file, &content, jsonutils.External)
 	return content, err
 }
 
@@ -1355,10 +1345,10 @@ func ReadJSONLines(filename string) ([]Content, error) {
 	}
 	defer file.Close()
 
-	decoder := json.NewDecoder(file)
+	decoder := jsontext.NewDecoder(file, jsonutils.External)
 	for {
 		var inveniordm Content
-		if err := decoder.Decode(&inveniordm); err == io.EOF {
+		if err := json.UnmarshalDecode(decoder, &inveniordm); err == io.EOF {
 			break
 		} else if err != nil {
 			log.Fatal(err)
@@ -1405,7 +1395,7 @@ func GetContributor(v Creator, match bool) commonmeta.Contributor {
 		givenName, familyName, name = authorutils.ParseName(name)
 	}
 
-	var affiliations []*commonmeta.Affiliation
+	var affiliations []commonmeta.Affiliation
 	for _, a := range v.Affiliations {
 		var assertedBy string
 		ID, _ := utils.ValidateROR(a.ID)
@@ -1417,26 +1407,14 @@ func GetContributor(v Creator, match bool) commonmeta.Contributor {
 			fmt.Println("error mapping ROR:", err)
 		}
 		if ID != "" || name != "" {
-			affiliations = append(affiliations, &commonmeta.Affiliation{
-				ID:         ID,
-				Name:       name,
-				AssertedBy: assertedBy,
-			})
+			affiliations = append(affiliations, commonmeta.NewAffiliation(ID, name, assertedBy))
 		}
 	}
 
 	var roles []string
 	roles = append(roles, "Author")
 
-	return commonmeta.Contributor{
-		ID:               id,
-		Type:             t,
-		Name:             name,
-		GivenName:        givenName,
-		FamilyName:       familyName,
-		Affiliations:     affiliations,
-		ContributorRoles: roles,
-	}
+	return commonmeta.NewContributor(t, id, givenName, familyName, name, affiliations, roles...)
 }
 
 // GetZenodoContributor converts Zenodo contributor metadata into the Commonmeta format
@@ -1461,25 +1439,15 @@ func GetZenodoContributor(v Creator) commonmeta.Contributor {
 		name = ""
 	}
 
-	var affiliations []*commonmeta.Affiliation
+	var affiliations []commonmeta.Affiliation
 	if v.Affiliation != "" {
-		affiliations = append(affiliations, &commonmeta.Affiliation{
-			Name: v.Affiliation,
-		})
+		affiliations = append(affiliations, commonmeta.NewAffiliation("", v.Affiliation, ""))
 	}
 
 	var roles []string
 	roles = append(roles, "Author")
 
-	return commonmeta.Contributor{
-		ID:               id,
-		Type:             t,
-		Name:             name,
-		GivenName:        givenName,
-		FamilyName:       familyName,
-		Affiliations:     affiliations,
-		ContributorRoles: roles,
-	}
+	return commonmeta.NewContributor(t, id, givenName, familyName, name, affiliations, roles...)
 }
 
 // GetCommunityLogo returns the logo from a InvenioRDM community

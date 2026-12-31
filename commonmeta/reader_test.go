@@ -15,14 +15,13 @@ func TestData(t *testing.T) {
 	}
 }
 
-func ExamplePages() {
+func ExampleContainer_Pages() {
 	book := commonmeta.Container{
-		Type:           "Book",
-		Identifier:     "9783662463703",
-		IdentifierType: "ISBN",
-		Title:          "Shoulder Stiffness",
-		FirstPage:      "155",
-		LastPage:       "158",
+		Type:        "Book",
+		Identifiers: commonmeta.ContainerIdentifiers("9783662463703", "ISBN"),
+		Title:       "Shoulder Stiffness",
+		FirstPage:   "155",
+		LastPage:    "158",
 	}
 	s := book.Pages()
 	fmt.Println(s)

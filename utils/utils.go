@@ -2,7 +2,7 @@
 package utils
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"fmt"
 	"io"
 	"net/http"
@@ -17,6 +17,7 @@ import (
 	iso639_3 "github.com/barbashov/iso639-3"
 	"github.com/front-matter/commonmeta/crockford"
 	"github.com/front-matter/commonmeta/doiutils"
+	"github.com/front-matter/commonmeta/jsonutils"
 	"github.com/front-matter/commonmeta/spdx"
 	"github.com/microcosm-cc/bluemonday"
 	"github.com/pkosilo/iso7064"
@@ -184,7 +185,7 @@ func NormalizeCCUrl(url_ string) (string, bool) {
 		"https://creativecommons.org/licenses/by-nd/2.0":       "https://creativecommons.org/licenses/by-nd/2.0/legalcode",
 		"https://creativecommons.org/licenses/by-nd/2.5":       "https://creativecommons.org/licenses/by-nd/2.5/legalcode",
 		"https://creativecommons.org/licenses/by-nd/3.0":       "https://creativecommons.org/licenses/by-nd/3.0/legalcode",
-		"https://creativecommons.org/licenses/by-nd/4.0":       "https://creativecommons.org/licenses/by-nd/2.0/legalcode",
+		"https://creativecommons.org/licenses/by-nd/4.0":       "https://creativecommons.org/licenses/by-nd/4.0/legalcode",
 		"https://creativecommons.org/licenses/by-sa/1.0":       "https://creativecommons.org/licenses/by-sa/1.0/legalcode",
 		"https://creativecommons.org/licenses/by-sa/2.0":       "https://creativecommons.org/licenses/by-sa/2.0/legalcode",
 		"https://creativecommons.org/licenses/by-sa/2.5":       "https://creativecommons.org/licenses/by-sa/2.5/legalcode",
@@ -215,7 +216,8 @@ func NormalizeCCUrl(url_ string) (string, bool) {
 	if u.Path != "" && len(u.RawQuery) == 0 && u.Path[len(u.Path)-1] == '/' {
 		u.Path = u.Path[:len(u.Path)-1]
 	}
-	normalizedURL, ok := NormalizedLicenses[u.String()]
+	// the URL may already be normalized
+	normalizedURL, ok := NormalizedLicenses[strings.TrimSuffix(u.String(), "/legalcode")]
 	return normalizedURL, ok
 }
 
@@ -285,14 +287,7 @@ func FindFromFormatByID(id string) string {
 	if strings.Contains(id, "github.com") {
 		return "cff"
 	}
-	if strings.Contains(id, "jsonfeed") {
-		return "jsonfeed"
-	}
-	r := regexp.MustCompile(`^https:/(/)?api\.rogue-scholar\.org/posts/(.+)$`)
-	if len(r.FindStringSubmatch(id)) > 0 {
-		return "jsonfeed"
-	}
-	r = regexp.MustCompile(`^https:/(/)(.+)/(api/)?records/(.+)$`)
+	r := regexp.MustCompile(`^https:/(/)(.+)/(api/)?records/(.+)$`)
 	if len(r.FindStringSubmatch(id)) > 0 {
 		return "inveniordm"
 	}
@@ -324,9 +319,6 @@ func FindFromFormatByMap(m map[string]interface{}) string {
 	if v, ok := m["@context"]; ok && v == "https://raw.githubusercontent.com/codemeta/codemeta/master/codemeta.jsonld" {
 		return "codemeta"
 	}
-	if _, ok := m["guid"]; ok {
-		return "jsonfeed"
-	}
 	if v, ok := m["schemaVersion"]; ok && strings.HasPrefix(v.(string), "http://datacite.org/schema/kernel") {
 		return "datacite"
 	}
@@ -351,7 +343,7 @@ func FindFromFormatByString(str string) string {
 		return ""
 	}
 	var data map[string]interface{}
-	if err := json.Unmarshal([]byte(str), &data); err != nil {
+	if err := json.Unmarshal([]byte(str), &data, jsonutils.External); err != nil {
 		return ""
 	}
 	if v, ok := data["schema_version"]; ok && strings.HasPrefix(v.(string), "https://commonmeta.org") {
@@ -362,9 +354,6 @@ func FindFromFormatByString(str string) string {
 	}
 	if v, ok := data["@context"]; ok && v == "https://raw.githubusercontent.com/codemeta/codemeta/master/codemeta.jsonld" {
 		return "codemeta"
-	}
-	if _, ok := data["guid"]; ok {
-		return "jsonfeed"
 	}
 	if v, ok := data["schemaVersion"]; ok && strings.HasPrefix(v.(string), "http://datacite.org/schema/kernel") {
 		return "datacite"
@@ -439,7 +428,7 @@ func TitleCase(str string) string {
 // UnescapeUTF8 unescapes UTF-8 characters
 func UnescapeUTF8(inStr string) (outStr string, err error) {
 	jsonStr := `"` + strings.ReplaceAll(inStr, `"`, `\"`) + `"`
-	err = json.Unmarshal([]byte(jsonStr), &outStr)
+	err = json.Unmarshal([]byte(jsonStr), &outStr, jsonutils.External)
 	return
 }
 
@@ -605,7 +594,7 @@ func GetROR(ror string) (ROR, error) {
 	if err != nil {
 		return content, err
 	}
-	err = json.Unmarshal(body, &content)
+	err = json.Unmarshal(body, &content, jsonutils.External)
 	if err != nil {
 		fmt.Println("error:", err)
 	}
@@ -729,20 +718,7 @@ func ValidateURL(str string) string {
 			return ""
 		}
 	}
-	if u.Scheme == "https" && u.Host == "api.rogue-scholar.org" {
-		path := strings.Split(u.Path, "/")
-		if len(path) == 3 && path[1] == "posts" {
-			_, ok = ValidateUUID(path[2])
-			if ok {
-				return "JSONFEEDID"
-			}
-		} else if len(path) == 4 && path[1] == "posts" {
-			_, ok = doiutils.ValidateDOI(path[2] + "/" + path[3])
-			if ok {
-				return "JSONFEEDID"
-			}
-		}
-	} else if u.Scheme == "http" || u.Scheme == "https" {
+	if u.Scheme == "http" || u.Scheme == "https" {
 		return "URL"
 	}
 	return ""

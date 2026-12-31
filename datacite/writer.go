@@ -2,7 +2,7 @@ package datacite
 
 import (
 	"bytes"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -16,9 +16,11 @@ import (
 	"github.com/front-matter/commonmeta/commonmeta"
 	"github.com/front-matter/commonmeta/csl"
 	"github.com/front-matter/commonmeta/doiutils"
+	"github.com/front-matter/commonmeta/jsonutils"
 	"github.com/front-matter/commonmeta/ris"
 	"github.com/front-matter/commonmeta/schemautils"
 	"github.com/front-matter/commonmeta/utils"
+	"github.com/samber/lo"
 )
 
 type Account struct {
@@ -55,59 +57,63 @@ func Convert(data commonmeta.Data) (Datacite, error) {
 		datacite.Types.ResourceTypeGeneral = "Other"
 	}
 
-	if len(data.Date.Published) >= 4 {
-		datacite.PublicationYear, _ = strconv.Atoi(data.Date.Published[:4])
+	if len(data.DatePublished) >= 4 {
+		datacite.PublicationYear, _ = strconv.Atoi(data.DatePublished[:4])
 	}
 
-	if len(data.Titles) > 0 {
-		for _, v := range data.Titles {
-			title := Title{
-				Title:     v.Title,
-				TitleType: v.Type,
-				Lang:      v.Language,
-			}
-			datacite.Titles = append(datacite.Titles, title)
-		}
+	if data.Title != "" {
+		datacite.Titles = append(datacite.Titles, Title{Title: data.Title})
+	}
+	for _, v := range data.AdditionalTitles {
+		datacite.Titles = append(datacite.Titles, Title{
+			Title:     v.Title,
+			TitleType: v.Type,
+			Lang:      v.Language,
+		})
 	}
 
 	if len(data.Contributors) > 0 {
 		for _, v := range data.Contributors {
 			var name string
-			if v.Name != "" {
-				name = v.Name
+			if v.Name() != "" {
+				name = v.Name()
 			} else {
-				name = strings.Join([]string{v.GivenName, v.FamilyName}, ", ")
+				name = strings.Join([]string{v.GivenName(), v.FamilyName()}, ", ")
 			}
 			var nameIdentifiers []NameIdentifier
-			if v.ID != "" {
+			if v.ID() != "" {
 				nameIdentifier := NameIdentifier{
-					NameIdentifier:       v.ID,
+					NameIdentifier:       v.ID(),
 					NameIdentifierScheme: "ORCID",
 					SchemeURI:            "https://orcid.org",
+				}
+				if v.Type == "Organization" {
+					nameIdentifier.NameIdentifierScheme = "ROR"
+					nameIdentifier.SchemeURI = "https://ror.org"
 				}
 				nameIdentifiers = append(nameIdentifiers, nameIdentifier)
 			}
 			var affiliations []string
-			for _, a := range v.Affiliations {
+			for _, a := range v.Affiliations() {
 				affiliation := a.Name
 				affiliations = append(affiliations, affiliation)
 			}
-			if slices.Contains(v.ContributorRoles, "Author") {
+			if slices.Contains(v.Roles, "Author") {
 				contributor := Contributor{
 					Name:            name,
-					GivenName:       v.GivenName,
-					FamilyName:      v.FamilyName,
+					GivenName:       v.GivenName(),
+					FamilyName:      v.FamilyName(),
 					NameType:        v.Type + "al",
 					NameIdentifiers: nameIdentifiers,
 					Affiliation:     affiliations,
 				}
 				datacite.Creators = append(datacite.Creators, contributor)
-			} else {
-				contributorType := v.ContributorRoles[0]
+			} else if len(v.Roles) > 0 {
+				contributorType := v.Roles[0]
 				contributor := Contributor{
 					Name:            name,
-					GivenName:       v.GivenName,
-					FamilyName:      v.FamilyName,
+					GivenName:       v.GivenName(),
+					FamilyName:      v.FamilyName(),
 					NameType:        v.Type + "al",
 					NameIdentifiers: nameIdentifiers,
 					Affiliation:     affiliations,
@@ -142,89 +148,93 @@ func Convert(data commonmeta.Data) (Datacite, error) {
 			if v.Identifier != data.ID {
 				Identifier := Identifier{
 					Identifier:     v.Identifier,
-					IdentifierType: v.IdentifierType,
+					IdentifierType: v.Kind(),
 				}
 				datacite.Identifiers = append(datacite.Identifiers, Identifier)
 			}
 		}
 	}
 
-	if data.Date.Created != "" {
+	if data.Dates.Created != "" {
 		datacite.Dates = append(datacite.Dates, Date{
-			Date:     data.Date.Created,
+			Date:     data.Dates.Created,
 			DateType: "Created",
 		})
-	} else if data.Date.Submitted != "" {
+	} else if data.Dates.Submitted != "" {
 		datacite.Dates = append(datacite.Dates, Date{
-			Date:     data.Date.Submitted,
+			Date:     data.Dates.Submitted,
 			DateType: "Submitted",
 		})
-	} else if data.Date.Accepted != "" {
+	} else if data.Dates.Accepted != "" {
 		datacite.Dates = append(datacite.Dates, Date{
-			Date:     data.Date.Accepted,
+			Date:     data.Dates.Accepted,
 			DateType: "Accepted",
 		})
-	} else if data.Date.Published != "" {
+	} else if data.DatePublished != "" {
 		datacite.Dates = append(datacite.Dates, Date{
-			Date:     data.Date.Published,
+			Date:     data.DatePublished,
 			DateType: "Issued",
 		})
-	} else if data.Date.Updated != "" {
+	} else if data.DateUpdated != "" {
 		datacite.Dates = append(datacite.Dates, Date{
-			Date:     data.Date.Updated,
+			Date:     data.DateUpdated,
 			DateType: "Updated",
 		})
-	} else if data.Date.Accessed != "" {
+	} else if data.Dates.Accessed != "" {
 		datacite.Dates = append(datacite.Dates, Date{
-			Date:     data.Date.Accessed,
+			Date:     data.Dates.Accessed,
 			DateType: "Accessed",
 		})
-	} else if data.Date.Available != "" {
+	} else if data.Dates.Available != "" {
 		datacite.Dates = append(datacite.Dates, Date{
-			Date:     data.Date.Available,
+			Date:     data.Dates.Available,
 			DateType: "Available",
 		})
-	} else if data.Date.Collected != "" {
+	} else if data.Dates.Collected != "" {
 		datacite.Dates = append(datacite.Dates, Date{
-			Date:     data.Date.Collected,
+			Date:     data.Dates.Collected,
 			DateType: "Collected",
 		})
-	} else if data.Date.Valid != "" {
+	} else if data.Dates.Valid != "" {
 		datacite.Dates = append(datacite.Dates, Date{
-			Date:     data.Date.Valid,
+			Date:     data.Dates.Valid,
 			DateType: "Valid",
 		})
-	} else if data.Date.Withdrawn != "" {
+	} else if data.Dates.Withdrawn != "" {
 		datacite.Dates = append(datacite.Dates, Date{
-			Date:     data.Date.Withdrawn,
+			Date:     data.Dates.Withdrawn,
 			DateType: "Withdrawn",
 		})
-	} else if data.Date.Other != "" {
+	} else if data.Dates.Other != "" {
 		datacite.Dates = append(datacite.Dates, Date{
-			Date:     data.Date.Other,
+			Date:     data.Dates.Other,
 			DateType: "Other",
 		})
 	}
 
-	if len(data.Descriptions) > 0 {
-		for _, v := range data.Descriptions {
-			description := Description{
-				Description:     v.Description,
-				DescriptionType: v.Type,
-				Lang:            v.Language,
-			}
-			datacite.Descriptions = append(datacite.Descriptions, description)
-		}
+	if data.Description != "" {
+		datacite.Descriptions = append(datacite.Descriptions, Description{
+			Description:     data.Description,
+			DescriptionType: "Abstract",
+		})
+	}
+	for _, v := range data.AdditionalDescriptions {
+		datacite.Descriptions = append(datacite.Descriptions, Description{
+			Description:     v.Description,
+			DescriptionType: v.Type,
+			Lang:            v.Language,
+		})
 	}
 
 	if len(data.FundingReferences) > 0 {
 		for _, v := range data.FundingReferences {
 			fundingReference := FundingReference{
 				FunderName:           v.FunderName,
-				FunderIdentifier:     v.FunderIdentifier,
-				FunderIdentifierType: v.FunderIdentifierType,
-				AwardNumber:          v.AwardNumber,
-				AwardURI:             v.AwardURI,
+				FunderIdentifier:     v.FunderID,
+				FunderIdentifierType: v.FunderType(),
+				AwardNumber:          v.GrantNumber,
+				AwardTitle:           v.GrantTitle,
+				AwardURI:             v.GrantID,
 			}
 			datacite.FundingReferences = append(datacite.FundingReferences, fundingReference)
 		}
@@ -232,16 +242,16 @@ func Convert(data commonmeta.Data) (Datacite, error) {
 	if len(data.GeoLocations) > 0 {
 		for _, v := range data.GeoLocations {
 			geoLocation := GeoLocation{
-				GeoLocationPlace: v.GeoLocationPlace,
+				GeoLocationPlace: v.Place,
 				GeoLocationPoint: GeoLocationPoint{
-					PointLongitude: v.GeoLocationPoint.PointLongitude,
-					PointLatitude:  v.GeoLocationPoint.PointLatitude,
+					PointLongitude: lo.FromPtr(v.PointLongitude),
+					PointLatitude:  lo.FromPtr(v.PointLatitude),
 				},
 				GeoLocationBox: GeoLocationBox{
-					WestBoundLongitude: v.GeoLocationBox.WestBoundLongitude,
-					EastBoundLongitude: v.GeoLocationBox.EastBoundLongitude,
-					SouthBoundLatitude: v.GeoLocationBox.SouthBoundLatitude,
-					NorthBoundLatitude: v.GeoLocationBox.NorthBoundLatitude,
+					WestBoundLongitude: lo.FromPtr(v.BoxWestLongitude),
+					EastBoundLongitude: lo.FromPtr(v.BoxEastLongitude),
+					SouthBoundLatitude: lo.FromPtr(v.BoxSouthLatitude),
+					NorthBoundLatitude: lo.FromPtr(v.BoxNorthLatitude),
 				},
 			}
 			datacite.GeoLocations = append(datacite.GeoLocations, geoLocation)
@@ -392,7 +402,7 @@ func Upsert(record commonmeta.APIResponse, account Account, data commonmeta.Data
 	if err != nil {
 		return record, err
 	}
-	err = json.Unmarshal(body, &response)
+	err = json.Unmarshal(body, &response, jsonutils.External)
 	if err != nil {
 		return record, err
 	}

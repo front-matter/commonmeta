@@ -2,7 +2,7 @@
 package schemaorg
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"fmt"
 	"slices"
 	"strconv"
@@ -22,48 +22,48 @@ func Convert(data commonmeta.Data) (Schemaorg, error) {
 	schemaorg.AdditionalType = data.AdditionalType
 	if len(data.Contributors) > 0 {
 		for _, c := range data.Contributors {
-			if slices.Contains(c.ContributorRoles, "Author") {
+			if slices.Contains(c.Roles, "Author") {
 				if c.Type == "Person" {
 					var affiliation Organization
-					if len(c.Affiliations) > 0 {
+					if len(c.Affiliations()) > 0 {
 						affiliation = Organization{
-							ID:   c.Affiliations[0].ID,
-							Name: c.Affiliations[0].Name,
+							ID:   c.Affiliations()[0].Identifier,
+							Name: c.Affiliations()[0].Name,
 						}
 					}
 					schemaorg.Author = append(schemaorg.Author, Contributor{
-						ID:          c.ID,
+						ID:          c.ID(),
 						Type:        "Person",
-						GivenName:   c.GivenName,
-						FamilyName:  c.FamilyName,
+						GivenName:   c.GivenName(),
+						FamilyName:  c.FamilyName(),
 						Affiliation: affiliation,
 					})
 				} else if c.Type == "Organization" {
 					schemaorg.Author = append(schemaorg.Author, Contributor{
-						ID:   c.ID,
+						ID:   c.ID(),
 						Type: "Organization",
-						Name: c.Name,
+						Name: c.Name(),
 					})
 				}
-			} else if slices.Contains(c.ContributorRoles, "Editor") {
+			} else if slices.Contains(c.Roles, "Editor") {
 				if c.Type == "Person" {
 					var affiliation Organization
-					if len(c.Affiliations) > 0 {
+					if len(c.Affiliations()) > 0 {
 						affiliation = Organization{
-							ID:   c.Affiliations[0].ID,
-							Name: c.Affiliations[0].Name,
+							ID:   c.Affiliations()[0].Identifier,
+							Name: c.Affiliations()[0].Name,
 						}
 					}
 					schemaorg.Editor = append(schemaorg.Editor, Editor{
-						ID:          c.ID,
-						GivenName:   c.GivenName,
-						FamilyName:  c.FamilyName,
+						ID:          c.ID(),
+						GivenName:   c.GivenName(),
+						FamilyName:  c.FamilyName(),
 						Affiliation: affiliation,
 					})
 				} else if c.Type == "Organization" {
 					schemaorg.Editor = append(schemaorg.Editor, Editor{
-						ID:   c.ID,
-						Name: c.Name,
+						ID:   c.ID(),
+						Name: c.Name(),
 					})
 				}
 			}
@@ -80,7 +80,7 @@ func Convert(data commonmeta.Data) (Schemaorg, error) {
 				schemaorg.Citation = append(schemaorg.Citation, Citation{
 					ID:   reference.ID,
 					Type: t,
-					Name: reference.Title,
+					Name: reference.Reference,
 				})
 			}
 		}
@@ -88,31 +88,22 @@ func Convert(data commonmeta.Data) (Schemaorg, error) {
 
 	if data.Type == "Dataset" {
 		schemaorg.IncludedInDataCatalog = DataCatalog{
-			ID:   data.Container.Identifier,
+			ID:   data.Container.Identifier(""),
 			Type: "DataCatalog",
 			Name: data.Container.Title,
 		}
 	} else {
-		var ISSN string
-		var ID string
-		if data.Container.IdentifierType == "ISSN" {
-			ISSN = data.Container.Identifier
-			ID = ""
-		}
 		schemaorg.Periodical = Periodical{
-			ID:   ID,
 			Type: "Periodical",
 			Name: data.Container.Title,
-			ISSN: ISSN,
+			ISSN: data.Container.Identifier("ISSN"),
 		}
 	}
 
-	schemaorg.DateCreated = data.Date.Created
-	schemaorg.DatePublished = data.Date.Published
-	schemaorg.DateModified = data.Date.Updated
-	if len(data.Descriptions) > 0 {
-		schemaorg.Description = data.Descriptions[0].Description
-	}
+	schemaorg.DateCreated = data.Dates.Created
+	schemaorg.DatePublished = data.DatePublished
+	schemaorg.DateModified = data.DateUpdated
+	schemaorg.Description = data.Description
 	var mediaObjects []MediaObject
 	if len(data.Files) > 0 {
 		for _, file := range data.Files {
@@ -152,9 +143,7 @@ func Convert(data commonmeta.Data) (Schemaorg, error) {
 		schemaorg.Keywords = strings.Join(keywords[:], ", ")
 	}
 	schemaorg.License = data.License.URL
-	if len(data.Titles) > 0 {
-		schemaorg.Name = data.Titles[0].Title
-	}
+	schemaorg.Name = data.Title
 	schemaorg.PageStart = data.Container.FirstPage
 	schemaorg.PageEnd = data.Container.LastPage
 	schemaorg.Provider = Provider{
