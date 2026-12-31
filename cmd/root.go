@@ -8,6 +8,8 @@ import (
 	"os"
 
 	"github.com/front-matter/commonmeta/commonmeta"
+	"github.com/front-matter/commonmeta/ror"
+	"github.com/front-matter/commonmeta/sqlite"
 	"github.com/spf13/cobra"
 )
 
@@ -36,6 +38,9 @@ func Execute() {
 }
 
 func init() {
+	rootCmd.AddCommand(sqlite.Commands()...)
+	ror.SetFinder(sqlite.Finder(sqlite.Path("")))
+
 	rootCmd.PersistentFlags().StringP("from", "f", "", "the format to convert from")
 	rootCmd.PersistentFlags().StringP("to", "t", "commonmeta", "the format to convert to")
 
