@@ -110,7 +110,7 @@ func NormalizeOrganizationID(id string) string {
 	if type_ == "ROR" {
 		return "https://ror.org/" + pid
 	} else if type_ == "Crossref Funder ID" {
-		return "https://doi.org/" + pid
+		return "https://doi.org/10.13039/" + pid
 	} else if type_ == "GRID" {
 		return "https://grid.ac/institutes/" + pid
 	} else if type_ == "Wikidata" {
