@@ -645,7 +645,7 @@ func Read(content Content, match bool) (commonmeta.Data, error) {
 		data.Files = utils.DedupeSlice(data.Files)
 	}
 
-	if len(content.Funder) > 1 {
+	if len(content.Funder) > 0 {
 		for _, v := range content.Funder {
 			funderIdentifier := doiutils.NormalizeDOI(v.DOI)
 			if len(v.Award) > 0 {
