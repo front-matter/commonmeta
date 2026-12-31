@@ -9,6 +9,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/front-matter/commonmeta/bibtex"
 	"github.com/front-matter/commonmeta/citation"
 	"github.com/front-matter/commonmeta/commonmeta"
 	"github.com/front-matter/commonmeta/crossrefxml"
@@ -159,6 +160,12 @@ commonmeta convert 10.5555/12345678 -f crossref -t citation --style vancouver --
 				cmd.PrintErrln("An error occurred:", err)
 				os.Exit(1)
 			}
+		} else if to == "bibtex" {
+			output, err = bibtex.Write(data)
+			if err != nil {
+				cmd.PrintErrln("An error occurred:", err)
+				os.Exit(1)
+			}
 		} else if to == "csl" {
 			output, err = csl.Write(data)
 		} else if to == "datacite" {
@@ -184,7 +191,9 @@ commonmeta convert 10.5555/12345678 -f crossref -t citation --style vancouver --
 			cmd.PrintErr(err)
 		}
 
-		if to == "crossrefxml" || to == "inveniordm" || to == "citation" {
+		if to == "bibtex" {
+			cmd.Print(string(output))
+		} else if to == "crossrefxml" || to == "inveniordm" || to == "citation" {
 			cmd.Printf("%s\n", output)
 		} else {
 			out, indentErr := jsonutils.Indent(output)

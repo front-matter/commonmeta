@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/front-matter/commonmeta/bibtex"
 	"github.com/front-matter/commonmeta/citation"
 	"github.com/front-matter/commonmeta/commonmeta"
 	"github.com/front-matter/commonmeta/crossref"
@@ -169,6 +170,12 @@ var listCmd = &cobra.Command{
 				cmd.PrintErrln("An error occurred:", err)
 				os.Exit(1)
 			}
+		} else if to == "bibtex" {
+			output, err = bibtex.WriteAll(data)
+			if err != nil {
+				cmd.PrintErrln("An error occurred:", err)
+				os.Exit(1)
+			}
 		} else if to == "csl" {
 			output, err = csl.WriteAll(data)
 		} else if to == "datacite" {
@@ -193,7 +200,7 @@ var listCmd = &cobra.Command{
 			return
 		}
 
-		if to != "crossrefxml" && to != "citation" && extension == ".json" {
+		if to != "crossrefxml" && to != "citation" && to != "bibtex" && extension == ".json" {
 			output, err = jsonutils.Indent(output)
 			if err != nil {
 				cmd.PrintErrln(err)
@@ -213,6 +220,8 @@ var listCmd = &cobra.Command{
 			default:
 				err = fileutils.WriteFile(file, output)
 			}
+		} else if to == "bibtex" {
+			fmt.Print(string(output))
 		} else {
 			fmt.Printf("%s\n", output)
 		}
