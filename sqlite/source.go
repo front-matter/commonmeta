@@ -11,6 +11,7 @@ import (
 	"github.com/front-matter/commonmeta/csl"
 	"github.com/front-matter/commonmeta/datacite"
 	"github.com/front-matter/commonmeta/jsonutils"
+	"github.com/front-matter/commonmeta/orcid"
 	"github.com/front-matter/commonmeta/ror"
 	"github.com/front-matter/commonmeta/utils"
 
@@ -93,6 +94,10 @@ func (r Record) Entity(match bool) (commonmeta.Entity, error) {
 			org := ror.Read(content)
 			e.Organization = &org
 		}
+	case ORCID:
+		var person commonmeta.Person
+		person, err = orcid.Read(r.Raw)
+		e.Person = &person
 	case Container:
 		e, err = commonmeta.ReadEntity(r.Raw)
 	default:

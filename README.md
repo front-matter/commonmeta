@@ -29,6 +29,8 @@ Commonmeta reads and/or writes these metadata formats:
 | [BibTex](http://en.wikipedia.org/wiki/BibTeX)                                                    | bibtex        | application/x-bibtex                   | yes     | yes     |
 | [RIS](http://en.wikipedia.org/wiki/RIS_(file_format))                                            | ris           | application/x-research-info-systems    | yes     | yes     |
 | [InvenioRDM](https://inveniordm.docs.cern.ch/reference/metadata/)                                | inveniordm    | application/vnd.inveniordm.v1+json     | yes | yes   |
+| [ORCID](https://info.orcid.org/documentation/)                                                  | orcid         | application/vnd.orcid+json             | yes     | yes     |
+| [ORCID XML](https://info.orcid.org/documentation/)                                              | orcid_xml     | application/vnd.orcid+xml              | yes     | no      |
 | [OpenAlex](https://www.openalex.org/)                                                           | openalex     |    | yes | yes    |
 
 _commonmeta_: the Commonmeta format is the native format for the library and used internally.
@@ -57,7 +59,7 @@ go install github.com/front-matter/commonmeta@latest
 
 ## Local database
 
-The `import` command stores metadata from Crossref, DataCite and ROR in a local SQLite database, in the same format as [commonmeta-rs](https://github.com/front-matter/commonmeta-rs). The `convert` command looks there first, and `--no-network` uses only the database:
+The `import` command stores metadata from Crossref, DataCite, ROR and ORCID in a local SQLite database, in the same format as [commonmeta-rs](https://github.com/front-matter/commonmeta-rs). The `convert` command looks there first, and `--no-network` uses only the database:
 
 ```bash
 commonmeta import 10.7554/elife.01567

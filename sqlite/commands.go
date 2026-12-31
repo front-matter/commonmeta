@@ -33,11 +33,12 @@ func importCommand() *cobra.Command {
 		Short: "Import scholarly metadata into the local SQLite database",
 		Long: `Import scholarly metadata into the local SQLite database, which is created if
 needed. Records that are already in the database are updated. The input is a
-DOI, a ROR ID, or a SQLite database with metadata records. Without input the
-records are retrieved from the API of the source. Example usage:
+DOI, a ROR ID, an ORCID iD, or a SQLite database with metadata records. Without
+input the records are retrieved from the API of the source. Example usage:
 
 commonmeta import 10.7554/elife.01561
 commonmeta import https://ror.org/02nr0ka47
+commonmeta import https://orcid.org/0000-0003-1419-2405
 commonmeta import --from crossref --member 78 --type journal-article --number 100
 commonmeta import --from datacite --client cern.zenodo --number 100
 commonmeta import --from ror
@@ -84,7 +85,7 @@ commonmeta import crossref-2026-06-15.sqlite3.zst`,
 	}
 	f := cmd.Flags()
 	f.String("db", "", dbHelp)
-	f.StringP("from", "f", "", "source of the metadata: crossref, datacite, ror or csl")
+	f.StringP("from", "f", "", "source of the metadata: crossref, datacite, ror, orcid or csl")
 	f.IntP("number", "n", 10, "number of records from the API, up to 1000")
 	f.Int("page", 1, "page number")
 	f.String("member", "", "Crossref member ID")
@@ -330,8 +331,8 @@ func validateCommand() *cobra.Command {
 		Use:   "validate [input]",
 		Short: "Validate records in the local SQLite database",
 		Long: `Convert records in the local SQLite database to commonmeta, and validate them
-against the commonmeta schema. The input is a DOI, a ROR ID, or the path of
-another database. All records are validated without input. This doesn't change
+against the commonmeta schema. The input is a DOI, a ROR ID, an ORCID iD, or
+the path of another database. All records are validated without input. This doesn't change
 the database, and doesn't use the network. Example usage:
 
 commonmeta validate
@@ -358,7 +359,7 @@ commonmeta validate crossref-2026-06-15.sqlite3`,
 				path = args[0]
 			} else if len(args) == 1 {
 				if id = pid(args[0]); id == "" {
-					return fmt.Errorf("%s: please provide a DOI, a ROR ID or a SQLite database", args[0])
+					return fmt.Errorf("%s: please provide a DOI, a ROR ID, an ORCID iD or a SQLite database", args[0])
 				}
 			}
 			ioutils.DisableNetwork()

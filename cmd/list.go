@@ -80,6 +80,9 @@ commonmeta list crossref-2026-06-15.sqlite3.zst --number 100 --to csl`,
 			}
 		}
 
+		if input != "" && from == "" && !sqlite.IsDatabase(input) {
+			from = findFormat(input)
+		}
 		if input != "" && sqlite.IsDatabase(input) {
 			entities, err = listStored(cmd, input, from)
 			data = commonmeta.Works(entities)
@@ -103,6 +106,8 @@ commonmeta list crossref-2026-06-15.sqlite3.zst --number 100 --to csl`,
 		} else if input != "" && (from == "" || from == "commonmeta") {
 			entities, err = commonmeta.LoadEntities(input)
 			data = commonmeta.Works(entities)
+		} else if input != "" && isORCID(from) {
+			entities, err = loadPersons(input)
 		} else if input != "" {
 			data, err = loadWorks(input, from, match)
 		} else {

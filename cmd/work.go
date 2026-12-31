@@ -156,35 +156,31 @@ func fetchWorks(cmd *cobra.Command, from string) ([]commonmeta.Data, error) {
 	return nil, fmt.Errorf("%s: %w", cmp.Or(from, "no format"), errFormat)
 }
 
-// findStored looks up a DOI in the local database. It returns false if there is
+// findStored looks up a DOI or ORCID iD in the local database. It returns false if there is
 // no database, or if it doesn't have the DOI from the requested source.
-func findStored(ctx context.Context, doi string, from string, match bool) (commonmeta.Data, bool, error) {
-	var data commonmeta.Data
+func findStored(ctx context.Context, id string, from string, match bool) (commonmeta.Entity, bool, error) {
+	var e commonmeta.Entity
 	source, err := sqlite.ParseSource(from)
 	if err != nil {
-		return data, false, nil // the database doesn't have this format
+		return e, false, nil // the database doesn't have this format
 	}
 	s, err := sqlite.Open(ctx, sqlite.Path(""))
 	if errors.Is(err, sqlite.ErrNoDatabase) {
-		return data, false, nil
+		return e, false, nil
 	} else if err != nil {
-		return data, false, err
+		return e, false, err
 	}
 	defer func() { _ = s.Close() }() // only read
-	r, err := s.Get(ctx, doi)
+	r, err := s.Get(ctx, id)
 	if errors.Is(err, sqlite.ErrNotFound) || errors.Is(err, sqlite.ErrNoRecords) || err == nil && source != 0 && r.Source != source {
-		return data, false, nil
+		return e, false, nil
 	} else if err != nil {
-		return data, false, err
+		return e, false, err
 	}
-	e, err := r.Entity(match)
-	if err != nil {
-		return data, false, err
+	if e, err = r.Entity(match); err != nil {
+		return e, false, err
 	}
-	if e.Work == nil {
-		return data, false, nil
-	}
-	return *e.Work, true, nil
+	return e, e.Work != nil || e.Person != nil, nil
 }
 
 // listStored reads records from a SQLite database. Records that can't be

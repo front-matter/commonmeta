@@ -18,6 +18,8 @@ func TestFindFromFormatByContent(t *testing.T) {
 		`{"pids":{"doi":{}}}`:                                              "inveniordm",
 		`{"issued":{"date-parts":[[2024]]}}`:                               "csl",
 		`<resource xmlns="http://datacite.org/schema/kernel-4">`:           "datacite_xml",
+		`<record:record xmlns:record="http://www.orcid.org/ns/record">`:    "orcid_xml",
+		`{"orcid-identifier":{"path":"0000-0002-0068-716X"}}`:              "orcid",
 		"TY  - JOUR":      "ris",
 		"@article{a}":     "bibtex",
 		`{"source":1}`:    "",

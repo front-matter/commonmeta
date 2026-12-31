@@ -23,6 +23,7 @@ import (
 	"github.com/front-matter/commonmeta/ioutils"
 	"github.com/front-matter/commonmeta/jsonutils"
 	"github.com/front-matter/commonmeta/openalex"
+	"github.com/front-matter/commonmeta/orcid"
 	"github.com/front-matter/commonmeta/ris"
 	"github.com/front-matter/commonmeta/ror"
 	"github.com/front-matter/commonmeta/schemaorg"
@@ -32,14 +33,15 @@ import (
 var convertCmd = &cobra.Command{
 	Use:   "convert <input>",
 	Short: "Convert scholarly metadata from one format to another",
-	Long: `Convert scholarly metadata between formats. The input is a file, DOI, URL or
-ROR ID. The format is detected if --from is not used. A DOI that is in the local
-database (see import) is read from there, use --force to always get the metadata
+	Long: `Convert scholarly metadata between formats. The input is a file, DOI, URL,
+ROR ID or ORCID iD. The format is detected if --from is not used. Metadata in the
+local database (see import) are read from there, use --force to always get them
 from the source. Example usage:
 
 commonmeta convert 10.5555/12345678
 commonmeta convert 10.5555/12345678 --from crossref --to citation --style vancouver --locale de-DE
 commonmeta convert https://ror.org/02nr0ka47 --to inveniordm
+commonmeta convert 0000-0003-1419-2405 --to schemaorg
 commonmeta convert record.json --from commonmeta --to csl --file out.json`,
 	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
@@ -71,14 +73,23 @@ commonmeta convert record.json --from commonmeta --to csl --file out.json`,
 		if id != "" && from == "" && slices.Contains(commonmeta.OrganizationTypes, identifierType) {
 			from = "ror"
 		}
+		if id != "" && from == "" && identifierType == "ORCID" {
+			from = "orcid"
+		}
+		if id == "" && from == "" {
+			from = findFormat(input)
+		}
 		// organizations from ROR stay in ROR format unless asked otherwise
 		if from == "ror" && !cmd.Flags().Changed("to") {
 			to = "ror"
 		}
 
 		stored := false
-		if identifierType == "DOI" && id != "" && !force {
-			data, stored, err = findStored(cmd.Context(), id, from, match)
+		if (identifierType == "DOI" || from == "orcid") && id != "" && !force {
+			entity, stored, err = findStored(cmd.Context(), id, from, match)
+			if entity.Work != nil {
+				data, entity = *entity.Work, commonmeta.Entity{}
+			}
 			if err != nil && !noNetwork {
 				cmd.PrintErrln("Not using the local database:", err)
 				err = nil
@@ -90,6 +101,10 @@ commonmeta convert record.json --from commonmeta --to csl --file out.json`,
 			orgdata, err = ror.Load(input)
 		case id == "" && from == "commonmeta":
 			data, entity, err = loadEntity(input)
+		case id == "" && isORCID(from):
+			var person commonmeta.Person
+			person, err = orcid.Load(input)
+			entity.Person = &person
 		case id == "":
 			data, err = loadWork(input, from, match)
 		case from == "ror" && force && !noNetwork:
@@ -98,6 +113,10 @@ commonmeta convert record.json --from commonmeta --to csl --file out.json`,
 			orgdata, err = ror.Search(id)
 		case noNetwork:
 			err = fmt.Errorf("%s is not in the local database, and --no-network is used", input)
+		case isORCID(from):
+			var person commonmeta.Person
+			person, err = orcid.Fetch(id)
+			entity.Person = &person
 		default:
 			data, err = fetchWork(cmd, id, from)
 		}

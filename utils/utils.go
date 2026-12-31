@@ -279,6 +279,9 @@ func FindFromFormatByID(id string) string {
 		}
 		return "datacite"
 	}
+	if _, ok := ValidateORCID(id); ok {
+		return "orcid"
+	}
 	if strings.HasSuffix(id, "codemeta.json") {
 		return "codemeta"
 	}
@@ -386,6 +389,9 @@ func FindFromFormatByContent(b []byte) string {
 		if strings.Contains(content, "http://www.crossref.org/") {
 			return "crossrefxml"
 		}
+		if strings.Contains(content, "http://www.orcid.org/ns/") {
+			return "orcid_xml"
+		}
 		return ""
 	case strings.HasPrefix(content, "TY  -"):
 		return "ris"
@@ -400,6 +406,7 @@ func FindFromFormatByContent(b []byte) string {
 		MessageType   string         `json:"message-type"`
 		Source        string         `json:"source"`
 		Conceptrecid  any            `json:"conceptrecid"`
+		ORCID         any            `json:"orcid-identifier"`
 		Pids          any            `json:"pids"`
 		Data          struct {
 			Type string `json:"type"`
@@ -426,6 +433,8 @@ func FindFromFormatByContent(b []byte) string {
 		return "crossref"
 	case data.Conceptrecid != nil, data.Pids != nil:
 		return "inveniordm"
+	case data.ORCID != nil:
+		return "orcid"
 	case data.Issued.DateParts != nil:
 		return "csl"
 	}

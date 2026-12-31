@@ -12,10 +12,12 @@ import (
 
 	"github.com/klauspost/compress/zstd"
 
+	"github.com/front-matter/commonmeta/commonmeta"
 	"github.com/front-matter/commonmeta/crossref"
 	"github.com/front-matter/commonmeta/csl"
 	"github.com/front-matter/commonmeta/datacite"
 	"github.com/front-matter/commonmeta/jsonutils"
+	"github.com/front-matter/commonmeta/orcid"
 	"github.com/front-matter/commonmeta/ror"
 	"github.com/front-matter/commonmeta/utils"
 )
@@ -68,14 +70,16 @@ func OpenFile(ctx context.Context, filename string) (s *Store, done func() error
 	return s, func() error { return errors.Join(s.Close(), os.RemoveAll(dir)) }, nil
 }
 
-// Fetch retrieves the record for a DOI or ROR ID from its source. The
+// Fetch retrieves the record for a DOI, ROR ID or ORCID iD from its source. The
 // registration agency of a DOI is looked up if the source is 0.
 func Fetch(id string, source Source) (Record, error) {
 	r := Record{PID: pid(id), Source: source}
 	if _, kind := utils.ValidateID(id); kind == "ROR" {
 		r.Source = ROR
+	} else if kind == "ORCID" {
+		r.Source = ORCID
 	} else if kind != "DOI" {
-		return r, fmt.Errorf("%s: please provide a DOI or ROR ID", id)
+		return r, fmt.Errorf("%s: please provide a DOI, ROR ID or ORCID iD", id)
 	}
 	if r.Source == 0 {
 		switch agency := utils.FindFromFormatByID(id); agency {
@@ -98,6 +102,13 @@ func Fetch(id string, source Source) (Record, error) {
 		r.Raw, err = datacite.GetRaw(id)
 	case CSL:
 		r.Raw, err = csl.FetchRaw(id)
+	case ORCID:
+		if r.Raw, err = orcid.FetchRaw(id); err == nil {
+			// the iD in the record is another one if records were merged
+			var person commonmeta.Person
+			person, err = orcid.Read(r.Raw)
+			r.PID = pid(person.ID)
+		}
 	case ROR:
 		var org ror.ROR
 		if org, err = ror.Get(id); err == nil {
