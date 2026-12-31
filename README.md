@@ -2,7 +2,7 @@
 [![Go Reference](https://pkg.go.dev/badge/github.com/front-matter/commonmeta.svg)](https://pkg.go.dev/github.com/front-matter/commonmeta)
 
 # commonmeta
-commonmeta is a Go library to implement Commonmeta, the common Metadata Model for Scholarly Metadata. Use commonmeta to convert scholarly metadata, in a variety of formats, listed below. The first release was on April 19, 2024. Implementations in other languages are also available ([Ruby](https://github.com/front-matter/commonmeta-ruby), [Python](https://github.com/front-matter/commonmeta-py), [Rust](https://github.com/front-matter/commonmeta-rs)). The [commonmeta-schema](https://codeberg.org/front-matter/commonmeta-schema) provides a canonical schema and test fixtures for all language versions.
+commonmeta is a Go library to implement Commonmeta, the common Metadata Model for Scholarly Metadata. Use commonmeta to convert scholarly metadata, in a variety of formats, listed below. The first release was on April 19, 2024. Implementations in other languages are also available ([Ruby](https://github.com/front-matter/commonmeta-ruby), [Python](https://github.com/front-matter/commonmeta-py), and [Rust](https://github.com/front-matter/commonmeta-rs)). The [commonmeta-schema](https://codeberg.org/front-matter/commonmeta-schema) provides a canonical schema and test fixtures for all language versions.
 
 commonmeta uses semantic versioning. Currently, its major version number is still at 0, meaning the API is not yet stable, and breaking changes are expected in the internal API. The commonmeta JSON schema is at version 1.0 since September 2026.
 
@@ -54,6 +54,19 @@ To install commonmeta using Go, run:
 ```bash
 go install github.com/front-matter/commonmeta@latest
 ```
+
+## Local database
+
+The `import` command stores metadata from Crossref, DataCite and ROR in a local SQLite database, in the same format as [commonmeta-rs](https://github.com/front-matter/commonmeta-rs). The `convert` command looks there first, and `--no-network` uses only the database:
+
+```bash
+commonmeta import 10.7554/elife.01567
+commonmeta convert 10.7554/elife.01567 --to bibtex --no-network
+```
+
+Run `commonmeta import --from ror` once to store all organizations in [ROR](https://ror.org), and again to update to the latest ROR release. Organizations that are not in the database are looked up with the ROR API.
+
+The location of the database is set with the `COMMONMETA_DB` environment variable. The commands `stats`, `settings`, `validate` and `export` also work with the database.
 
 ## Meta
 

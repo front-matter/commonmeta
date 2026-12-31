@@ -2,6 +2,7 @@
 package utils
 
 import (
+	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"fmt"
 	"io"
@@ -369,6 +370,64 @@ func FindFromFormatByString(str string) string {
 	}
 	if _, ok := data["credit_metadata"]; ok {
 		return "kbase"
+	}
+	return ""
+}
+
+// FindFromFormatByContent finds the commonmeta reader from the content of a file.
+// It returns an empty string if the format is not known.
+func FindFromFormatByContent(b []byte) string {
+	content := strings.TrimSpace(string(b))
+	switch {
+	case strings.HasPrefix(content, "<"):
+		if strings.Contains(content, "http://datacite.org/schema/kernel") {
+			return "datacite_xml"
+		}
+		if strings.Contains(content, "http://www.crossref.org/") {
+			return "crossrefxml"
+		}
+		return ""
+	case strings.HasPrefix(content, "TY  -"):
+		return "ris"
+	case strings.HasPrefix(content, "@"):
+		return "bibtex"
+	}
+	var data struct {
+		SchemaVersion string         `json:"schema_version"`
+		Schema        string         `json:"$schema"`
+		Context       jsontext.Value `json:"@context"`
+		Kernel        string         `json:"schemaVersion"`
+		MessageType   string         `json:"message-type"`
+		Source        string         `json:"source"`
+		Conceptrecid  any            `json:"conceptrecid"`
+		Pids          any            `json:"pids"`
+		Data          struct {
+			Type string `json:"type"`
+		} `json:"data"`
+		Attributes struct {
+			Kernel string `json:"schemaVersion"`
+		} `json:"attributes"`
+		Issued struct {
+			DateParts any `json:"date-parts"`
+		} `json:"issued"`
+	}
+	if err := json.Unmarshal(b, &data, jsonutils.External); err != nil {
+		return "" // e.g. a list, or a value with another type
+	}
+	kernel := "http://datacite.org/schema/kernel"
+	switch {
+	case strings.HasPrefix(data.SchemaVersion, "https://commonmeta.org"), strings.HasPrefix(data.Schema, "https://commonmeta.org"):
+		return "commonmeta"
+	case strings.Contains(string(data.Context), "schema.org"):
+		return "schemaorg"
+	case strings.HasPrefix(data.Kernel, kernel), strings.HasPrefix(data.Attributes.Kernel, kernel), data.Data.Type == "dois":
+		return "datacite"
+	case data.MessageType != "", data.Source == "Crossref":
+		return "crossref"
+	case data.Conceptrecid != nil, data.Pids != nil:
+		return "inveniordm"
+	case data.Issued.DateParts != nil:
+		return "csl"
 	}
 	return ""
 }

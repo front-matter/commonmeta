@@ -13,50 +13,37 @@ import (
 
 // installCmd represents the install command
 var installCmd = &cobra.Command{
-	Use:   "install",
+	Use:   "install <vocabulary>",
 	Short: "Install a vocabulary",
 	Long: `Install a vocabulary. Example usage:
-	
-	commonmeta install spdx`,
-	Run: func(cmd *cobra.Command, args []string) {
-		var err error
-		var fileName string
 
+commonmeta install spdx`,
+	Args: cobra.ExactArgs(1),
+	RunE: func(cmd *cobra.Command, args []string) error {
 		dataVersion, _ := cmd.Flags().GetString("data-version")
-
-		if len(args) == 0 {
-			fmt.Println("Please provide an input")
-			return
-		}
-		input := args[0]
-
-		switch input {
+		var fileName string
+		var err error
+		switch args[0] {
 		case "spdx":
 			_, err = spdx.FetchAll()
-			if err != nil {
-				cmd.Println(err)
-				return
-			}
 			fileName = spdx.SPDXFilename
 		case "ror":
-			release, err := ror.FindRelease(dataVersion)
-			if err != nil {
-				cmd.Println(err)
-				return
-			}
-			fileName, err = ror.Save(release)
-			if err != nil {
-				cmd.Println(err)
-				return
+			var release ror.Release
+			if release, err = ror.FindRelease(dataVersion); err == nil {
+				fileName, err = ror.Save(release)
 			}
 		default:
-			cmd.Println("Unsupported vocabulary. Supported vocabularies are: spdx, ror")
-			return
+			err = fmt.Errorf("%s: unsupported vocabulary, please use spdx or ror", args[0])
 		}
-		cmd.Printf("Saved %s file: %s\n", input, fileName)
+		if err != nil {
+			return err
+		}
+		cmd.Printf("Saved %s file: %s\n", args[0], fileName)
+		return nil
 	},
 }
 
 func init() {
 	rootCmd.AddCommand(installCmd)
+	installCmd.Flags().String("data-version", "", "data version (only ror)")
 }

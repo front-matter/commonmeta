@@ -4,6 +4,8 @@ Copyright © 2024-2025 Front Matter <info@front-matter.io>
 package cmd
 
 import (
+	"cmp"
+	"errors"
 	"fmt"
 
 	"github.com/front-matter/commonmeta/jsonutils"
@@ -11,68 +13,46 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// matchCmd represents the match command
 var matchCmd = &cobra.Command{
-	Use:   "match",
-	Short: "Match a string to an identifier.",
-	Long: `Match a string to an identifier. Supports affiliation
-  matching for ROR.
+	Use:   "match <input>",
+	Short: "Match a string to an identifier",
+	Long: `Match a string to an identifier. Supports affiliation matching with the ROR API.
+Example usage:
 
-	Example usage:
-
-	commonmeta match "Leibniz Universität Hannover"`,
-	Run: func(cmd *cobra.Command, args []string) {
-		var input string
-		var orgdata ror.ROR
-		var output []byte
-		var err error
-
-		from, _ := cmd.Flags().GetString("from")
-		to, _ := cmd.Flags().GetString("to")
-
-		if len(args) == 0 {
-			fmt.Println("Please provide an input")
-			return
+commonmeta match "Leibniz Universität Hannover"
+commonmeta match "MIT" --to inveniordm`,
+	Args: cobra.ExactArgs(1),
+	RunE: func(cmd *cobra.Command, args []string) error {
+		if from := cmp.Or(formatFlag(cmd, "from"), "ror"); from != "ror" {
+			return fmt.Errorf("%s: only ror is supported as input format", from)
 		}
-
-		if to == "" || to == "commonmeta" {
-			to = "ror"
+		to := cmp.Or(formatFlag(cmd, "to"), "ror")
+		if to != "ror" && to != "inveniordm" {
+			return fmt.Errorf("%s: only ror and inveniordm are supported as output format", to)
 		}
-
-		input = args[0]
-
-		if from == "ror" {
-			orgdata, err = ror.MatchOrganization(input)
-			if err != nil {
-				cmd.Println(err)
-				return
-			}
-		} else {
-			cmd.Println("No valid input format. Currently only 'ror' is supported.")
-			return
-		}
-
-		if orgdata.ID == "" {
-			cmd.Println("No match found")
-			return
-		} else if to == "inveniordm" {
-			output, err = ror.WriteInvenioRDM(orgdata)
-			cmd.Println(string(output))
-		} else if to == "ror" {
-			output, err = ror.Write(orgdata)
-			out, indentErr := jsonutils.Indent(output)
-			if indentErr != nil {
-				cmd.PrintErrln(indentErr)
-			}
-			cmd.Println(string(out))
-		}
-
+		org, err := ror.MatchOrganization(args[0])
 		if err != nil {
-			cmd.PrintErr(err)
+			return err
 		}
+		if org.ID == "" {
+			return errors.New("no match found")
+		}
+		output, err := writeOrganization(org, to)
+		if err != nil {
+			return err
+		}
+		if to == "ror" {
+			if output, err = jsonutils.Indent(output); err != nil {
+				return err
+			}
+		}
+		cmd.Println(string(output))
+		return nil
 	},
 }
 
 func init() {
 	rootCmd.AddCommand(matchCmd)
+	matchCmd.Flags().StringP("from", "f", "ror", "the format to match against, only ror is supported")
+	addToFlag(matchCmd, "ror")
 }

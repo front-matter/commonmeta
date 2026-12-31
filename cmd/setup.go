@@ -4,75 +4,64 @@ Copyright © 2025 Front Matter <info@front-matter.io>
 package cmd
 
 import (
+	"errors"
 	"fmt"
-	"time"
 
 	"github.com/front-matter/commonmeta/inveniordm"
 	"github.com/front-matter/commonmeta/jsonutils"
 	"github.com/spf13/cobra"
-	"golang.org/x/time/rate"
 )
 
 // setupCmd represents the setup command
 var setupCmd = &cobra.Command{
 	Use:   "setup",
-	Short: "setup metadata",
+	Short: "Set up communities in InvenioRDM",
 	Long: `Setup metadata, currently only InvenioRDM is supported. Example usage:
 
 	commonmeta setup --to inveniordm --host example.org --token mytoken`,
-	Run: func(cmd *cobra.Command, args []string) {
-		var err error
-		var output []byte
-
-		to, _ := cmd.Flags().GetString("to")
-
+	Args: cobra.NoArgs,
+	RunE: func(cmd *cobra.Command, args []string) error {
 		fromHost, _ := cmd.Flags().GetString("from-host")
 		fromToken, _ := cmd.Flags().GetString("from-token")
 		host, _ := cmd.Flags().GetString("host")
 		token, _ := cmd.Flags().GetString("token")
 		action, _ := cmd.Flags().GetString("action")
-
-		if to == "" || to == "commonmeta" {
-			to = "inveniordm"
+		if to := formatFlag(cmd, "to"); to != "inveniordm" {
+			return fmt.Errorf("%s: only inveniordm is supported", to)
 		}
-		if action == "" {
-			action = "create_subject_communities"
-		}
-
-		if to == "inveniordm" {
-			if host == "" || token == "" {
-				fmt.Println("Please provide an inveniordm host and token")
-				return
-			}
-			rl := rate.NewLimiter(rate.Every(10*time.Second), 100)
-			client := inveniordm.NewClient(rl, host)
-			oldClient := inveniordm.NewClient(rl, fromHost)
-			switch action {
-			case "create_subject_communities":
-				output, err = inveniordm.CreateSubjectCommunities(token, client)
-			case "transfer_blog_communities":
-				output, err = inveniordm.TransferCommunities("blog", token, fromToken, oldClient, client)
-			case "transfer_topic_communities":
-				output, err = inveniordm.TransferCommunities("topic", token, fromToken, oldClient, client)
-			}
-			if err != nil {
-				cmd.PrintErr(err)
-				return
-			}
+		if host == "" || token == "" {
+			return errors.New("please provide an InvenioRDM host and token with --host and --token")
 		}
 
-		out, indentErr := jsonutils.Indent(output)
-		if indentErr != nil {
-			cmd.PrintErrln(indentErr)
+		client := newInvenioClient(host)
+		var output []byte
+		var err error
+		switch action {
+		case "create_subject_communities":
+			output, err = inveniordm.CreateSubjectCommunities(token, client)
+		case "transfer_blog_communities":
+			output, err = inveniordm.TransferCommunities("blog", token, fromToken, newInvenioClient(fromHost), client)
+		case "transfer_topic_communities":
+			output, err = inveniordm.TransferCommunities("topic", token, fromToken, newInvenioClient(fromHost), client)
+		default:
+			err = fmt.Errorf("%s: unknown action", action)
 		}
-		cmd.Println(string(out))
-
 		if err != nil {
-			cmd.PrintErr(err)
+			return err
 		}
+		if output, err = jsonutils.Indent(output); err != nil {
+			return err
+		}
+		cmd.Println(string(output))
+		return nil
 	},
 }
 
 func init() {
 	rootCmd.AddCommand(setupCmd)
+	addToFlag(setupCmd, "inveniordm")
+	addHostFlags(setupCmd)
+	setupCmd.Flags().String("from-host", "", "InvenioRDM host to transfer communities from")
+	setupCmd.Flags().String("from-token", "", "API token for the InvenioRDM host to transfer from")
+	setupCmd.Flags().String("action", "create_subject_communities", "create_subject_communities, transfer_blog_communities or transfer_topic_communities")
 }

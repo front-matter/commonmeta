@@ -4,184 +4,33 @@ Copyright © 2024-2025 Front Matter <info@front-matter.io>
 package cmd
 
 import (
-	"encoding/json/v2"
-	"fmt"
-	"os"
-	"time"
-
-	"github.com/front-matter/commonmeta/commonmeta"
-	"github.com/front-matter/commonmeta/crossrefxml"
-	"github.com/front-matter/commonmeta/csl"
-	"github.com/front-matter/commonmeta/datacite"
-	"github.com/front-matter/commonmeta/inveniordm"
-	"github.com/front-matter/commonmeta/jsonutils"
-	"github.com/front-matter/commonmeta/schemaorg"
-	"github.com/front-matter/commonmeta/utils"
-	"golang.org/x/time/rate"
-
-	"github.com/front-matter/commonmeta/crossref"
+	"cmp"
 
 	"github.com/spf13/cobra"
 )
 
 var putCmd = &cobra.Command{
-	Use:   "put",
-	Short: "Put scholarly metadata into a service",
-	Long: `Convert scholarly metadata between formats and register with
-a service. Multiple formats are supported, registration is currently
-only supported with InvenioRDM. Example usage:
+	Use:   "put <input>",
+	Short: "Register a single record with a service, same as push",
+	Long: `Convert the metadata for a single record and register it with a service. This does
+the same as push with one record. Example usage:
 
-commonmeta put 10.5555/12345678 -f crossref -t inveniordm -h rogue-scholar.org --token mytoken`,
-
-	Run: func(cmd *cobra.Command, args []string) {
-		var id string  // an identifier, content fetched via API
-		var str string // a string, content loaded from a file
-		var err error
-		var data commonmeta.Data
-
-		depositor, _ := cmd.Flags().GetString("depositor")
-		email, _ := cmd.Flags().GetString("email")
-		registrant, _ := cmd.Flags().GetString("registrant")
-		loginID, _ := cmd.Flags().GetString("login_id")
-		loginPasswd, _ := cmd.Flags().GetString("login_passwd")
-		to, _ := cmd.Flags().GetString("to")
-		host, _ := cmd.Flags().GetString("host")
-		fromHost, _ := cmd.Flags().GetString("from-host")
-		token, _ := cmd.Flags().GetString("token")
-		client_, _ := cmd.Flags().GetString("client")
-		password, _ := cmd.Flags().GetString("password")
-		development, _ := cmd.Flags().GetBool("development")
-		match, _ := cmd.Flags().GetBool("match")
-
-		cmd.SetOut(os.Stdout)
-		cmd.SetErr(os.Stderr)
-
-		if len(args) == 0 {
-			fmt.Println("Please provide an input")
-			return
+commonmeta put 10.5555/12345678 --to inveniordm --host rogue-scholar.org --token mytoken`,
+	Args: cobra.ExactArgs(1),
+	RunE: func(cmd *cobra.Command, args []string) error {
+		to := cmp.Or(formatFlag(cmd, "to"), "inveniordm")
+		if err := checkService(cmd, to); err != nil {
+			return err
 		}
-		input := args[0]
-		id = utils.NormalizeID(input)
-		if id == "" {
-			_, err = os.Stat(input)
-			if err != nil {
-				fmt.Printf("File not found: %s", input)
-				return
-			}
-			str = input
-		}
-
-		from, _ := cmd.Flags().GetString("from")
-
-		if id != "" {
-			if from == "" {
-				from = utils.FindFromFormatByID(id)
-			}
-			switch from {
-			case "crossref":
-				data, err = crossref.Fetch(id, match)
-			case "crossrefxml":
-				data, err = crossrefxml.Fetch(id)
-			case "datacite":
-				data, err = datacite.Fetch(id, match)
-			case "inveniordm":
-				rl := rate.NewLimiter(rate.Every(10*time.Second), 100)
-				client := inveniordm.NewClient(rl, fromHost)
-				data, err = inveniordm.Fetch(id, match, client)
-			case "schemaorg":
-				data, err = schemaorg.Fetch(id, match)
-			default:
-				fmt.Println("Please provide a valid input")
-				return
-			}
-			if err != nil {
-				fmt.Println("An error occurred:", err)
-				return
-			}
-		} else if str != "" {
-			if from == "" {
-				from = utils.FindFromFormatByID(id)
-			}
-			if from == "commonmeta" {
-				data, err = commonmeta.Load(str)
-			} else if from == "crossref" {
-				data, err = crossref.Load(str, match)
-			} else if from == "crossrefxml" {
-				data, err = crossrefxml.Load(str)
-			} else if from == "datacite" {
-				data, err = datacite.Load(str, match)
-			} else if from == "csl" {
-				data, err = csl.Load(str)
-			} else {
-				cmd.PrintErr("Please provide a valid input format")
-				return
-			}
-			if err != nil {
-				fmt.Println("An error occurred:", err)
-				return
-			}
-		}
-
-		if err != nil {
-			cmd.PrintErr(err)
-		}
-
-		var record commonmeta.APIResponse
-		switch to {
-		case "crossrefxml":
-			account := crossrefxml.Account{
-				Depositor:   depositor,
-				Email:       email,
-				Registrant:  registrant,
-				LoginID:     loginID,
-				LoginPasswd: loginPasswd,
-			}
-			record, err = crossrefxml.Upsert(record, account, data)
-		case "datacite":
-			account := datacite.Account{
-				Client:      client_,
-				Password:    password,
-				Development: development,
-			}
-			record, err = datacite.Upsert(record, account, data)
-		case "inveniordm":
-			if host == "" || token == "" {
-				fmt.Println("Please provide an inveniordm host and token")
-				return
-			}
-			rl := rate.NewLimiter(rate.Every(10*time.Second), 100) // 100 request every 10 seconds
-			client := inveniordm.NewClient(rl, host)
-			record, err = inveniordm.Upsert(record, fromHost, token, data, client)
-			if err != nil {
-				cmd.PrintErr(err)
-			}
-		default:
-			fmt.Println("Please provide a valid service")
-			return
-		}
-
-		if err != nil {
-			cmd.PrintErr(err)
-		}
-
-		var output []byte
-		output, err = json.Marshal(record)
-		if err != nil {
-			cmd.PrintErr(err)
-		}
-
-		out, indentErr := jsonutils.Indent(output)
-		if indentErr != nil {
-			cmd.PrintErrln(indentErr)
-		}
-		cmd.Println(string(out))
-
-		if err != nil {
-			cmd.PrintErr(err)
-		}
+		return pushInput(cmd, args[0], formatFlag(cmd, "from"), to)
 	},
 }
 
 func init() {
 	rootCmd.AddCommand(putCmd)
+	addFromFlag(putCmd)
+	addToFlag(putCmd, "inveniordm")
+	addSourceFlags(putCmd)
+	addClientFlag(putCmd)
+	addServiceFlags(putCmd)
 }

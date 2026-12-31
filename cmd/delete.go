@@ -4,73 +4,38 @@ Copyright © 2025 Front Matter <info@front-matter.io>
 package cmd
 
 import (
-	"encoding/json/v2"
+	"errors"
 	"fmt"
-	"time"
 
 	"github.com/front-matter/commonmeta/commonmeta"
 	"github.com/front-matter/commonmeta/inveniordm"
-	"github.com/front-matter/commonmeta/jsonutils"
 	"github.com/front-matter/commonmeta/utils"
 	"github.com/spf13/cobra"
-	"golang.org/x/time/rate"
 )
 
-// deleteCmd represents the decode command
 var deleteCmd = &cobra.Command{
-	Use:   "delete",
-	Short: "Deletes a InvenioRDM record.",
-	Long: `Deletes a InvenioRDM record by id.
-	
-	Example usage:
-	
-	commonmeta delete fh8y2-aef76`,
-	Run: func(cmd *cobra.Command, args []string) {
+	Use:   "delete <id>",
+	Short: "Delete the draft of an InvenioRDM record",
+	Long: `Delete the draft of an InvenioRDM record. Example usage:
+
+commonmeta delete fh8y2-aef76 --host rogue-scholar.org --token mytoken`,
+	Args: cobra.ExactArgs(1),
+	RunE: func(cmd *cobra.Command, args []string) error {
 		host, _ := cmd.Flags().GetString("host")
 		token, _ := cmd.Flags().GetString("token")
-
-		var record commonmeta.APIResponse
-
-		if len(args) == 0 {
-			fmt.Println("Please provide an input")
-			return
-		}
-		input := args[0]
-		rid, ok := utils.ValidateRID(input)
+		rid, ok := utils.ValidateRID(args[0])
 		if !ok {
-			fmt.Println("Please provide a valid input")
-			return
+			return fmt.Errorf("invalid record id: %s", args[0])
 		}
 		if host == "" || token == "" {
-			fmt.Println("Please provide an inveniordm host and token")
-			return
+			return errors.New("please provide an InvenioRDM host and token with --host and --token")
 		}
-		rl := rate.NewLimiter(rate.Every(10*time.Second), 100)
-		client := inveniordm.NewClient(rl, host)
-		record.ID = rid
-		record, err := inveniordm.DeleteDraftRecord(record, token, client)
-		if err != nil {
-			cmd.PrintErr(err)
-		}
-
-		var output []byte
-		output, err = json.Marshal(record)
-		if err != nil {
-			cmd.PrintErr(err)
-		}
-
-		out, indentErr := jsonutils.Indent(output)
-		if indentErr != nil {
-			cmd.PrintErrln(indentErr)
-		}
-		cmd.Println(string(out))
-
-		if err != nil {
-			cmd.PrintErr(err)
-		}
+		record, err := inveniordm.DeleteDraftRecord(commonmeta.APIResponse{ID: rid}, token, newInvenioClient(host))
+		return printResult(cmd, record, err)
 	},
 }
 
 func init() {
 	rootCmd.AddCommand(deleteCmd)
+	addHostFlags(deleteCmd)
 }

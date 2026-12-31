@@ -4,175 +4,200 @@ Copyright © 2024-2025 Front Matter <info@front-matter.io>
 package cmd
 
 import (
+	"cmp"
 	"encoding/json/v2"
+	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
-	"time"
+
+	"github.com/spf13/cobra"
 
 	"github.com/front-matter/commonmeta/commonmeta"
 	"github.com/front-matter/commonmeta/crossrefxml"
-	"github.com/front-matter/commonmeta/csl"
 	"github.com/front-matter/commonmeta/datacite"
 	"github.com/front-matter/commonmeta/inveniordm"
 	"github.com/front-matter/commonmeta/jsonutils"
-	"golang.org/x/time/rate"
-
-	"github.com/front-matter/commonmeta/crossref"
-
-	"github.com/spf13/cobra"
+	"github.com/front-matter/commonmeta/utils"
 )
 
 var pushCmd = &cobra.Command{
-	Use:   "push",
-	Short: "Push scholarly metadata into a service",
-	Long: `Convert scholarly metadata between formats and register with
-a service. Multiple formats are supported, registration is currently
-only supported with InvenioRDM. Example usage:
+	Use:   "push [input]",
+	Short: "Register scholarly metadata with a service",
+	Long: `Convert scholarly metadata and register them with a service. This can be
+InvenioRDM (the default), Crossref (crossref_xml) or DataCite (datacite). The input
+is a DOI, URL or file with one record, or a file with a list of records. Without
+input the records are selected with --from and the query flags. One record prints
+one result, a list prints a list of results. Example usage:
 
-commonmeta push --sample -f crossref -t inveniordm -h rogue-scholar.org --token mytoken`,
-
-	Run: func(cmd *cobra.Command, args []string) {
-		var input string
-		var str string // a string, content loaded from a file
-		var err error
-		var data []commonmeta.Data
-
-		if len(args) > 0 {
-			input = args[0]
+commonmeta push 10.5555/12345678 --to inveniordm --host rogue-scholar.org --token mytoken
+commonmeta push records.json --from commonmeta --host rogue-scholar.org --token mytoken
+commonmeta push --sample --from crossref --host rogue-scholar.org --token mytoken`,
+	Args: cobra.MaximumNArgs(1),
+	RunE: func(cmd *cobra.Command, args []string) error {
+		from := formatFlag(cmd, "from")
+		to := cmp.Or(formatFlag(cmd, "to"), "inveniordm")
+		if err := checkService(cmd, to); err != nil {
+			return err
 		}
-		number, _ := cmd.Flags().GetInt("number")
-		page, _ := cmd.Flags().GetInt("page")
-		from, _ := cmd.Flags().GetString("from")
+		if len(args) == 0 {
+			data, err := fetchWorks(cmd, from)
+			if err != nil {
+				return err
+			}
+			return pushWorks(cmd, data, to)
+		}
+		if inputFile(args[0]) {
+			list, err := isList(args[0])
+			if err != nil {
+				return err
+			}
+			if list {
+				match, _ := cmd.Flags().GetBool("match")
+				data, err := loadWorks(args[0], from, match)
+				if err != nil {
+					return err
+				}
+				return pushWorks(cmd, data, to)
+			}
+		}
+		return pushInput(cmd, args[0], from, to)
+	},
+}
 
-		client_, _ := cmd.Flags().GetString("client")
-		member, _ := cmd.Flags().GetString("member")
-		type_, _ := cmd.Flags().GetString("type")
-		year, _ := cmd.Flags().GetString("year")
-		language, _ := cmd.Flags().GetString("language")
-		orcid, _ := cmd.Flags().GetString("orcid")
-		affiliation, _ := cmd.Flags().GetString("affiliation")
-		ror, _ := cmd.Flags().GetString("ror")
-		fromHost, _ := cmd.Flags().GetString("from-host")
-		fromToken, _ := cmd.Flags().GetString("from-token")
-		community, _ := cmd.Flags().GetString("community")
-		subject, _ := cmd.Flags().GetString("subject")
-		hasORCID, _ := cmd.Flags().GetBool("has-orcid")
-		hasROR, _ := cmd.Flags().GetBool("has-ror-id")
-		hasReferences, _ := cmd.Flags().GetBool("has-references")
-		hasRelation, _ := cmd.Flags().GetBool("has-relation")
-		hasAbstract, _ := cmd.Flags().GetBool("has-abstract")
-		hasAward, _ := cmd.Flags().GetBool("has-award")
-		hasLicense, _ := cmd.Flags().GetBool("has-license")
-		hasArchive, _ := cmd.Flags().GetBool("has-archive")
-		sample, _ := cmd.Flags().GetBool("sample")
+// isList reports whether a file has a list of records.
+func isList(filename string) (bool, error) {
+	switch filepath.Ext(filename) {
+	case ".jsonl", ".jsonlines":
+		return true, nil
+	case ".json":
+	default:
+		return false, nil
+	}
+	b, err := os.ReadFile(filename)
+	if err != nil {
+		return false, fmt.Errorf("reading input: %w", err)
+	}
+	if strings.HasPrefix(strings.TrimSpace(string(b)), "[") {
+		return true, nil
+	}
+	// lists in the format of the Crossref, DataCite and InvenioRDM APIs
+	var list struct {
+		Items []any `json:"items"`
+		Data  []any `json:"data"`
+		Hits  struct {
+			Hits []any `json:"hits"`
+		} `json:"hits"`
+	}
+	if err := json.Unmarshal(b, &list, jsonutils.Partial); err != nil {
+		// a single record can use these names for something else
+		return false, nil
+	}
+	return list.Items != nil || list.Data != nil || list.Hits.Hits != nil, nil
+}
 
-		depositor, _ := cmd.Flags().GetString("depositor")
-		email, _ := cmd.Flags().GetString("email")
-		registrant, _ := cmd.Flags().GetString("registrant")
-		loginID, _ := cmd.Flags().GetString("login_id")
-		loginPasswd, _ := cmd.Flags().GetString("login_passwd")
-		to, _ := cmd.Flags().GetString("to")
+// checkService checks the service before metadata are retrieved.
+func checkService(cmd *cobra.Command, to string) error {
+	switch to {
+	case "crossrefxml", "datacite":
+		return nil
+	case "inveniordm":
 		host, _ := cmd.Flags().GetString("host")
 		token, _ := cmd.Flags().GetString("token")
-		password, _ := cmd.Flags().GetString("password")
-		development, _ := cmd.Flags().GetBool("development")
+		if host == "" || token == "" {
+			return errors.New("please provide an InvenioRDM host and token with --host and --token")
+		}
+		return nil
+	}
+	return fmt.Errorf("%s: please provide a valid service with --to: inveniordm, crossref_xml or datacite", to)
+}
+
+// pushInput registers a single record from a file, or for an identifier.
+func pushInput(cmd *cobra.Command, input string, from string, to string) error {
+	var data commonmeta.Data
+	var err error
+	if inputFile(input) {
 		match, _ := cmd.Flags().GetBool("match")
+		data, err = loadWork(input, from, match)
+	} else if id := utils.NormalizeID(input); id != "" {
+		data, err = fetchWork(cmd, id, from)
+	} else {
+		err = fmt.Errorf("file not found: %s", input)
+	}
+	if err != nil {
+		return err
+	}
 
-		cmd.SetOut(os.Stdout)
-		cmd.SetErr(os.Stderr)
+	var record commonmeta.APIResponse
+	switch to {
+	case "crossrefxml":
+		record, err = crossrefxml.Upsert(record, crossrefAccount(cmd), data)
+	case "datacite":
+		record, err = datacite.Upsert(record, dataciteAccount(cmd), data)
+	case "inveniordm":
+		host, _ := cmd.Flags().GetString("host")
+		fromHost, _ := cmd.Flags().GetString("from-host")
+		token, _ := cmd.Flags().GetString("token")
+		record, err = inveniordm.Upsert(record, fromHost, token, data, newInvenioClient(host))
+	}
+	return printResult(cmd, record, err)
+}
 
-		if input != "" && !strings.HasPrefix(input, "--") {
-			_, err = os.Stat(input)
-			if err != nil {
-				cmd.PrintErrf("File not found: %s", input)
-				return
-			}
-			str = input
-		}
+// pushWorks registers a list of records.
+func pushWorks(cmd *cobra.Command, data []commonmeta.Data, to string) error {
+	if len(data) == 0 {
+		return errors.New("no works found")
+	}
+	var records []commonmeta.APIResponse
+	var err error
+	switch to {
+	case "crossrefxml":
+		records, err = crossrefxml.UpsertAll(data, crossrefAccount(cmd))
+	case "datacite":
+		records, err = datacite.UpsertAll(data, dataciteAccount(cmd))
+	case "inveniordm":
+		host, _ := cmd.Flags().GetString("host")
+		fromHost, _ := cmd.Flags().GetString("from-host")
+		token, _ := cmd.Flags().GetString("token")
+		records, err = inveniordm.UpsertAll(data, fromHost, token, newInvenioClient(host))
+	}
+	return printResult(cmd, records, err)
+}
 
-		if from == "crossref" {
-			data, err = crossref.FetchAll(number, page, member, type_, sample, year, orcid, ror, hasORCID, hasROR, hasReferences, hasRelation, hasAbstract, hasAward, hasLicense, hasArchive, match)
-		} else if from == "datacite" {
-			data, err = datacite.FetchAll(number, page, client_, type_, sample, year, language, orcid, ror, hasORCID, hasROR, hasReferences, hasRelation, hasAbstract, hasAward, hasLicense, match)
-		} else if from == "inveniordm" {
-			rl := rate.NewLimiter(rate.Every(10*time.Second), 100)
-			client := inveniordm.NewClient(rl, fromHost)
-			data, err = inveniordm.FetchAll(number, page, fromToken, community, subject, type_, year, language, orcid, affiliation, ror, hasORCID, hasROR, match, client)
-		} else if str != "" && from == "commonmeta" {
-			data, err = commonmeta.LoadAll(str)
-		} else if str != "" && from == "crossref" {
-			data, err = crossref.LoadAll(str, match)
-		} else if str != "" && from == "crossrefxml" {
-			data, err = crossrefxml.LoadAll(str)
-		} else if str != "" && from == "datacite" {
-			data, err = datacite.LoadAll(str, match)
-		} else if str != "" && from == "inveniordm" {
-			data, err = inveniordm.LoadAll(str, match)
-		} else if str != "" && from == "csl" {
-			data, err = csl.LoadAll(str)
-		} else {
-			fmt.Println("Please provide a valid input format")
-			return
-		}
+func crossrefAccount(cmd *cobra.Command) crossrefxml.Account {
+	account := depositAccount(cmd)
+	account.LoginID, _ = cmd.Flags().GetString("login-id")
+	account.LoginPasswd, _ = cmd.Flags().GetString("login-passwd")
+	return account
+}
 
-		if err != nil {
-			cmd.PrintErr(err)
-		}
+func dataciteAccount(cmd *cobra.Command) datacite.Account {
+	client, _ := cmd.Flags().GetString("client")
+	password, _ := cmd.Flags().GetString("password")
+	development, _ := cmd.Flags().GetBool("development")
+	return datacite.Account{Client: client, Password: password, Development: development}
+}
 
-		var records []commonmeta.APIResponse
-		switch to {
-		case "crossrefxml":
-			account := crossrefxml.Account{
-				Depositor:   depositor,
-				Email:       email,
-				Registrant:  registrant,
-				LoginID:     loginID,
-				LoginPasswd: loginPasswd,
-			}
-			records, err = crossrefxml.UpsertAll(data, account)
-		case "datacite":
-			account := datacite.Account{
-				Client:      client_,
-				Password:    password,
-				Development: development,
-			}
-			records, err = datacite.UpsertAll(data, account)
-		case "inveniordm":
-			if host == "" || token == "" {
-				fmt.Println("Please provide an inveniordm host and token")
-				return
-			}
-			rl := rate.NewLimiter(rate.Every(10*time.Second), 100) // 100 request every 10 seconds
-			client := inveniordm.NewClient(rl, host)
-			records, err = inveniordm.UpsertAll(data, fromHost, token, client)
-		default:
-			fmt.Println("Please provide a valid service")
-			return
-		}
-
-		if err != nil {
-			cmd.PrintErr(err)
-		}
-
-		var output []byte
-		output, err = json.Marshal(records)
-		if err != nil {
-			cmd.PrintErr(err)
-		}
-
-		out, indentErr := jsonutils.Indent(output)
-		if indentErr != nil {
-			cmd.PrintErrln(indentErr)
-		}
-		cmd.Println(string(out))
-
-		if err != nil {
-			cmd.PrintErr(err)
-		}
-	},
+// printResult prints the response of a service, also if there was an error, as
+// some of the records can be registered.
+func printResult(cmd *cobra.Command, result any, err error) error {
+	output, jsonErr := json.Marshal(result)
+	if jsonErr == nil {
+		output, jsonErr = jsonutils.Indent(output)
+	}
+	if jsonErr == nil {
+		cmd.Println(string(output))
+	}
+	return errors.Join(err, jsonErr)
 }
 
 func init() {
 	rootCmd.AddCommand(pushCmd)
+	addFromFlag(pushCmd)
+	addToFlag(pushCmd, "inveniordm")
+	addSourceFlags(pushCmd)
+	addQueryFlags(pushCmd)
+	addClientFlag(pushCmd)
+	addServiceFlags(pushCmd)
 }

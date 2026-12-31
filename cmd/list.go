@@ -4,8 +4,9 @@ Copyright © 2024-2025 Front Matter <info@front-matter.io>
 package cmd
 
 import (
+	"cmp"
+	"errors"
 	"fmt"
-	"os"
 	"slices"
 	"strings"
 	"time"
@@ -25,208 +26,126 @@ import (
 	"github.com/front-matter/commonmeta/ris"
 	"github.com/front-matter/commonmeta/ror"
 	"github.com/front-matter/commonmeta/schemaorg"
-	"golang.org/x/time/rate"
+	"github.com/front-matter/commonmeta/sqlite"
 
 	"github.com/spf13/cobra"
 )
 
 // listCmd represents the list command
 var listCmd = &cobra.Command{
-	Use:   "list",
+	Use:   "list [input]",
 	Short: "A list of scholarly metadata",
-	Long: `A list of scholarly metadata retrieved via file or API. For example:
+	Long: `A list of scholarly metadata retrieved via file or API. The input is a file with a
+list of records, or a SQLite database, where the first 10 records are shown
+unless --number is used (0 for all). Example usage:
 
-	commonmeta list --number 10 --member 78 --type journal-article - f crossref,
-	commonmeta list --number 10 --client cern.zenodo --type dataset -f datacite,
-	commonmeta list --number 10 --from inveniordm --from-host rogue-scholar.org --community front_matter`,
-	Run: func(cmd *cobra.Command, args []string) {
-		var input string // an identifier, content fetched via API
-		var str string   // a string, content loaded from a file
+commonmeta list --number 10 --member 78 --type journal-article --from crossref
+commonmeta list --number 10 --client cern.zenodo --type dataset --from datacite
+commonmeta list --number 10 --from inveniordm --from-host rogue-scholar.org --community front_matter
+commonmeta list records.json --from commonmeta --to bibtex
+commonmeta list crossref-2026-06-15.sqlite3.zst --number 100 --to csl`,
+	Args: cobra.MaximumNArgs(1),
+	RunE: func(cmd *cobra.Command, args []string) error {
+		var input string // a file, content is fetched via API without it
 		var err error
 		var data []commonmeta.Data
+		var entities []commonmeta.Entity // also has persons, organizations and containers
 		var orgdata []ror.ROR
-		var extension string
 		var output []byte
 
 		number, _ := cmd.Flags().GetInt("number")
 		page, _ := cmd.Flags().GetInt("page")
-		from, _ := cmd.Flags().GetString("from")
-		to, _ := cmd.Flags().GetString("to")
-
-		client_, _ := cmd.Flags().GetString("client")
-		member, _ := cmd.Flags().GetString("member")
+		from, to := formatFlag(cmd, "from"), cmp.Or(formatFlag(cmd, "to"), "commonmeta")
 		type_, _ := cmd.Flags().GetString("type")
-		year, _ := cmd.Flags().GetString("year")
 		country, _ := cmd.Flags().GetString("country")
 		dateUpdated, _ := cmd.Flags().GetString("date-updated")
-		language, _ := cmd.Flags().GetString("language")
-		orcid, _ := cmd.Flags().GetString("orcid")
-		affiliation, _ := cmd.Flags().GetString("affiliation")
-		ror_, _ := cmd.Flags().GetString("ror")
-		fromHost, _ := cmd.Flags().GetString("from-host")
-		fromToken, _ := cmd.Flags().GetString("from-token")
-		community, _ := cmd.Flags().GetString("community")
-		subject, _ := cmd.Flags().GetString("subject")
 		dataVersion, _ := cmd.Flags().GetString("data-version")
 		vocabulary, _ := cmd.Flags().GetBool("vocabulary")
-		hasORCID, _ := cmd.Flags().GetBool("has-orcid")
-		hasROR, _ := cmd.Flags().GetBool("has-ror-id")
-		hasReferences, _ := cmd.Flags().GetBool("has-references")
-		hasRelation, _ := cmd.Flags().GetBool("has-relation")
-		hasAbstract, _ := cmd.Flags().GetBool("has-abstract")
-		hasAward, _ := cmd.Flags().GetBool("has-award")
-		hasLicense, _ := cmd.Flags().GetBool("has-license")
-		hasArchive, _ := cmd.Flags().GetBool("has-archive")
-		sample, _ := cmd.Flags().GetBool("sample")
 		file, _ := cmd.Flags().GetString("file")
 		match, _ := cmd.Flags().GetBool("match")
-		style, _ := cmd.Flags().GetString("style")
-		locale, _ := cmd.Flags().GetString("locale")
-
-		depositor, _ := cmd.Flags().GetString("depositor")
-		email, _ := cmd.Flags().GetString("email")
-		registrant, _ := cmd.Flags().GetString("registrant")
-
-		cmd.SetOut(os.Stdout)
-		cmd.SetErr(os.Stderr)
-
-		if len(args) > 0 {
-			input = args[0]
+		noNetwork, _ := cmd.Flags().GetBool("no-network")
+		if noNetwork {
+			ioutils.DisableNetwork()
+			match = false
 		}
 
 		// extract the file extension and check if output file should be compressed
 		// if the file name is empty, set it to the default value
 		file, extension, compress := ioutils.GetExtension(file, ".json")
 
-		if input != "" && !strings.HasPrefix(input, "--") {
-			_, err = os.Stat(input)
-			if err != nil {
-				cmd.PrintErrf("File not found: %s", input)
-				return
+		if len(args) > 0 {
+			input = args[0]
+			if !inputFile(input) {
+				return fmt.Errorf("file not found: %s", input)
 			}
-			str = input
 		}
 
-		if from == "ror" && (to == "" || to == "commonmeta") {
-			to = "ror"
-		}
-
-		if from == "commonmeta" {
-			data, err = commonmeta.LoadAll(str)
-		} else if str != "" && from == "crossref" {
-			data, err = crossref.LoadAll(str, match)
-		} else if str != "" && from == "crossrefxml" {
-			data, err = crossrefxml.LoadAll(str)
-		} else if str != "" && from == "datacite" {
-			data, err = datacite.LoadAll(str, match)
-		} else if str != "" && from == "csl" {
-			data, err = csl.LoadAll(str)
-		} else if from == "crossref" {
-			data, err = crossref.FetchAll(number, page, member, type_, sample, year, orcid, ror_, hasORCID, hasROR, hasReferences, hasRelation, hasAbstract, hasAward, hasLicense, hasArchive, match)
-		} else if from == "datacite" {
-			data, err = datacite.FetchAll(number, page, client_, type_, sample, year, language, orcid, ror_, hasORCID, hasROR, hasReferences, hasRelation, hasAbstract, hasAward, hasLicense, match)
-		} else if from == "openalex" {
-			r := openalex.NewReader(email)
-			data, err = r.FetchAll(number, page, member, type_, sample, "", year, orcid, ror_, hasORCID, hasROR, hasReferences, hasRelation, hasAbstract, hasAward, hasLicense, hasArchive)
-		} else if from == "inveniordm" {
-			rl := rate.NewLimiter(rate.Every(10*time.Second), 100)
-			client := inveniordm.NewClient(rl, fromHost)
-			data, err = inveniordm.FetchAll(number, page, fromToken, community, subject, type_, year, language, orcid, affiliation, ror_, hasORCID, hasROR, match, client)
-		} else if str != "" && from == "ror" {
+		if input != "" && sqlite.IsDatabase(input) {
+			entities, err = listStored(cmd, input, from)
+			data = commonmeta.Works(entities)
+			if from == "ror" && !cmd.Flags().Changed("to") {
+				to = "commonmeta"
+			}
+		} else if from == "ror" {
+			// organizations from ROR stay in ROR format unless asked otherwise
+			if !cmd.Flags().Changed("to") {
+				to = "ror"
+			}
 			if type_ != "" && !slices.Contains(ror.RORTypes, type_) {
-				cmd.PrintErr("Please provide a valid type")
-				return
+				return fmt.Errorf("%s: please provide a valid type, one of %s", type_, strings.Join(ror.RORTypes, ", "))
 			}
-			orgdata, err = ror.LoadAll(str)
-		} else if str == "" && from == "ror" {
-			// if no input is provided, download the latest ROR data dump, or the
-			// one with the specified version
-			var release ror.Release
-			release, err = ror.FindRelease(dataVersion)
-			if err == nil {
-				orgdata, err = ror.Download(release)
-				input = release.Name()
+			switch {
+			case input != "":
+				orgdata, err = ror.LoadAll(input)
+			default:
+				orgdata, input, err = listOrganizations(cmd, dataVersion)
 			}
+		} else if input != "" && (from == "" || from == "commonmeta") {
+			entities, err = commonmeta.LoadEntities(input)
+			data = commonmeta.Works(entities)
+		} else if input != "" {
+			data, err = loadWorks(input, from, match)
 		} else {
-			fmt.Println("Please provide a valid input format")
-			return
+			data, err = fetchWorks(cmd, from)
 		}
 		if err != nil {
-			fmt.Println("An error occurred:", err)
-			return
+			return err
 		}
 
 		// optionally filter orgdata by type, country, number and page
-		if len(orgdata) > 0 && (type_ != "" && !slices.Contains(ror.RORTypes, type_) || country != "" || file != "" || dateUpdated != "" || number != 0) {
+		if len(orgdata) > 0 && (type_ != "" || country != "" || file != "" || dateUpdated != "" || number != 0) {
 			orgdata, err = ror.FilterList(orgdata, type_, country, dateUpdated, file, number, page)
+			if err != nil {
+				return err
+			}
 		}
-		if err != nil {
-			fmt.Println("An error occurred:", err)
-			return
+		if from == "ror" && len(entities) == 0 && slices.Contains([]string{"commonmeta", "schemaorg"}, to) {
+			entities = ror.ReadAll(orgdata)
 		}
 
-		if to == "commonmeta" {
-			output, err = commonmeta.WriteAll(data, extension)
-		} else if to == "citation" {
-			output, err = citation.WriteAll(data, citation.Options{Style: style, Locale: locale})
-			if err != nil {
-				cmd.PrintErrln("An error occurred:", err)
-				os.Exit(1)
-			}
-		} else if to == "bibtex" {
-			output, err = bibtex.WriteAll(data)
-			if err != nil {
-				cmd.PrintErrln("An error occurred:", err)
-				os.Exit(1)
-			}
-		} else if to == "ris" {
-			output, err = ris.WriteAll(data)
-			if err != nil {
-				cmd.PrintErrln("An error occurred:", err)
-				os.Exit(1)
-			}
-		} else if to == "datacite_xml" || to == "datacitexml" {
-			output, err = datacitexml.WriteAll(data)
-			if err != nil {
-				cmd.PrintErrln("An error occurred:", err)
-				os.Exit(1)
-			}
-		} else if to == "openalex" {
-			output, err = openalex.WriteAll(data)
-			if err != nil {
-				cmd.PrintErrln("An error occurred:", err)
-				os.Exit(1)
-			}
-		} else if to == "csl" {
-			output, err = csl.WriteAll(data)
-		} else if to == "datacite" {
-			output, err = datacite.WriteAll(data)
-		} else if to == "crossrefxml" {
-			account := crossrefxml.Account{
-				Depositor:  depositor,
-				Email:      email,
-				Registrant: registrant,
-			}
-			output, err = crossrefxml.WriteAll(data, account)
-		} else if to == "schemaorg" {
-			output, err = schemaorg.WriteAll(data)
-		} else if data != nil && to == "inveniordm" {
-			output, err = inveniordm.WriteAll(data, fromHost)
-		} else if len(orgdata) > 0 && to == "ror" {
+		others := len(entities) - len(data)
+		if others > 0 && canWriteEntities(entities, to) {
+			output, err = writeEntities(entities, to, extension)
+		} else if others > 0 && len(data) == 0 {
+			err = fmt.Errorf("%s: %w", to, errEntityFormat)
+		} else if from == "ror" && to == "ror" {
 			output, err = ror.WriteAll(orgdata, extension)
-		} else if len(orgdata) > 0 && to == "inveniordm" {
+		} else if from == "ror" && to == "inveniordm" {
 			output, err = ror.WriteAllInvenioRDM(orgdata, extension)
 		} else {
-			fmt.Println("Please provide a valid output format")
-			return
+			output, err = writeWorks(cmd, data, to, extension)
+		}
+		if err != nil {
+			return err
+		}
+		if others > 0 && !canWriteEntities(entities, to) {
+			cmd.PrintErrf("%d item(s) left out, %s only supports works\n", others, to)
 		}
 
-		isJSON := !slices.Contains([]string{"crossrefxml", "citation", "bibtex", "ris", "datacite_xml", "datacitexml"}, to)
-		if isJSON && extension == ".json" {
+		if isJSON(to) && extension == ".json" {
 			output, err = jsonutils.Indent(output)
 			if err != nil {
-				cmd.PrintErrln(err)
-				return
+				return err
 			}
 		}
 
@@ -242,35 +161,111 @@ var listCmd = &cobra.Command{
 			default:
 				err = ioutils.WriteFile(file, output)
 			}
+			if err != nil {
+				return fmt.Errorf("writing output: %w", err)
+			}
 		} else if to == "bibtex" || to == "ris" {
-			fmt.Print(string(output))
+			cmd.Print(string(output))
 		} else {
-			fmt.Printf("%s\n", output)
+			cmd.Println(string(output))
 		}
 
 		if to == "inveniordm" && vocabulary {
-			file = "affiliations_ror.yaml"
-			roroutput, err := ror.ExtractAll(data)
-			if err != nil {
-				cmd.PrintErr(err)
-			}
-			today := time.Now().UTC()
-			roroutput = append([]byte("# file generated from "+from+" query on "+today.Format("2006-01-02")+".\n\n"), roroutput...)
-			err = ioutils.WriteFile(file, roroutput)
-			if err != nil {
-				cmd.PrintErr(err)
-			}
-			fmt.Printf("Found ROR IDs written to %s\n", file)
+			return writeAffiliations(cmd, data, from)
 		}
-
-		if err != nil {
-			cmd.PrintErr(err)
-		}
+		return nil
 	},
+}
+
+// listOrganizations returns all organizations in ROR, and the name of the data
+// release. They are downloaded if ROR is not in the local database, or if a
+// version is given.
+func listOrganizations(cmd *cobra.Command, version string) ([]ror.ROR, string, error) {
+	if version == "" {
+		s, err := sqlite.Open(cmd.Context(), sqlite.Path(""))
+		if err == nil {
+			defer func() { _ = s.Close() }() // only read
+			var list []ror.ROR
+			list, version, err = s.Organizations(cmd.Context())
+			if err == nil {
+				return list, version + "-ror-data", nil
+			}
+		}
+		if !errors.Is(err, sqlite.ErrNoDatabase) && !errors.Is(err, sqlite.ErrNotFound) {
+			return nil, "", err
+		}
+		cmd.PrintErrln("Downloading ROR, use \"commonmeta import --from ror\" to keep it in the local database")
+	}
+	release, err := ror.FindRelease(version)
+	if err != nil {
+		return nil, "", err
+	}
+	list, err := ror.Download(release)
+	return list, release.Name(), err
+}
+
+// writeWorks writes a list of works.
+func writeWorks(cmd *cobra.Command, data []commonmeta.Data, to string, extension string) ([]byte, error) {
+	switch to {
+	case "commonmeta":
+		return commonmeta.WriteAll(data, extension)
+	case "citation":
+		return citation.WriteAll(data, citationOptions(cmd))
+	case "bibtex":
+		return bibtex.WriteAll(data)
+	case "ris":
+		return ris.WriteAll(data)
+	case "datacite_xml":
+		return datacitexml.WriteAll(data)
+	case "openalex":
+		return openalex.WriteAll(data)
+	case "csl":
+		return csl.WriteAll(data)
+	case "crossref":
+		return crossref.WriteAll(data)
+	case "datacite":
+		return datacite.WriteAll(data)
+	case "crossrefxml":
+		return crossrefxml.WriteAll(data, depositAccount(cmd))
+	case "schemaorg":
+		return schemaorg.WriteAll(data)
+	case "inveniordm":
+		host, _ := cmd.Flags().GetString("from-host")
+		return inveniordm.WriteAll(data, host)
+	}
+	return nil, fmt.Errorf("%s: please provide a valid output format with --to", to)
+}
+
+// writeAffiliations writes the organizations with ROR ID in a list of works to
+// a vocabulary file for InvenioRDM.
+func writeAffiliations(cmd *cobra.Command, data []commonmeta.Data, from string) error {
+	const file = "affiliations_ror.yaml"
+	output, err := ror.ExtractAll(data)
+	if err != nil {
+		return err
+	}
+	today := time.Now().UTC().Format(time.DateOnly)
+	output = append([]byte("# file generated from "+from+" query on "+today+".\n\n"), output...)
+	if err := ioutils.WriteFile(file, output); err != nil {
+		return fmt.Errorf("writing affiliations: %w", err)
+	}
+	cmd.PrintErrf("Found ROR IDs written to %s\n", file)
+	return nil
 }
 
 func init() {
 	rootCmd.AddCommand(listCmd)
-	listCmd.Flags().StringP("style", "s", citation.DefaultStyle, "CSL style for citation output, by name or path of a .csl file")
-	listCmd.Flags().StringP("locale", "l", "", "locale for citation output: en-US, de-DE or es-ES")
+	addFromFlag(listCmd)
+	addToFlag(listCmd, "commonmeta")
+	addSourceFlags(listCmd)
+	addQueryFlags(listCmd)
+	addClientFlag(listCmd)
+	addDepositorFlags(listCmd)
+	addCitationFlags(listCmd)
+	addNoNetworkFlag(listCmd)
+	listCmd.Flags().String("file", "", "file to write to")
+	listCmd.Flags().String("country", "", "country code (only ror)")
+	listCmd.Flags().String("date-updated", "", "date updated (only ror)")
+	listCmd.Flags().String("data-version", "", "data version to download (only ror)")
+	listCmd.Flags().Bool("vocabulary", false, "also write a vocabulary with the affiliations (only inveniordm)")
 }

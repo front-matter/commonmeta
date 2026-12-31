@@ -10,26 +10,20 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// encodeCmd represents the encode command
 var encodeCmd = &cobra.Command{
-	Use:   "encode",
+	Use:   "encode <prefix>",
 	Short: "Generate a random DOI string given a prefix",
 	Long: `Generate a random DOI string given a prefix. Example usage:
 
-	commonmeta encode 10.5555`,
-	Run: func(cmd *cobra.Command, args []string) {
-		if len(args) == 0 {
-			fmt.Println("Please provide an input")
-			return
-		}
-		input := args[0]
-		prefix, ok := doiutils.ValidatePrefix(input)
+commonmeta encode 10.5555`,
+	Args: cobra.ExactArgs(1),
+	RunE: func(cmd *cobra.Command, args []string) error {
+		prefix, ok := doiutils.ValidatePrefix(args[0])
 		if !ok {
-			cmd.PrintErr("Invalid prefix")
-			return
+			return fmt.Errorf("invalid prefix: %s", args[0])
 		}
-		doi := doiutils.EncodeDOI(prefix)
-		cmd.Println(doi)
+		cmd.Println(doiutils.EncodeDOI(prefix))
+		return nil
 	},
 }
 

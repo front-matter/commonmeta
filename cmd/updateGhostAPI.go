@@ -8,35 +8,29 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// encodeCmd represents the encode command
+// updateGhostAPICmd represents the update-ghost-post command
 var updateGhostAPICmd = &cobra.Command{
-	Use:   "update-ghost-post",
-	Short: "A brief description of your command",
-	Long: `A longer description that spans multiple lines and likely contains examples
-and usage of using your command. For example:
+	Use:   "update-ghost-post <doi>",
+	Short: "Update a Ghost post with its DOI",
+	Long: `Update a Ghost post with its DOI. Example usage:
 
-Cobra is a CLI library for Go that empowers applications.
-This application is a tool to generate the needed files
-to quickly create a Cobra application.`,
-	Run: func(cmd *cobra.Command, args []string) {
-		if len(args) == 0 {
-			cmd.PrintErr("Please provide an input")
-			return
-		}
-		id := args[0]
+commonmeta update-ghost-post 10.59350/2shz7-ehx26 --api-key mykey --api-url https://example.org`,
+	Args: cobra.ExactArgs(1),
+	RunE: func(cmd *cobra.Command, args []string) error {
 		apiKey, _ := cmd.Flags().GetString("api-key")
 		apiURL, _ := cmd.Flags().GetString("api-url")
-		output, err := ghost.UpdateGhostPost(id, apiKey, apiURL)
+		output, err := ghost.UpdateGhostPost(args[0], apiKey, apiURL)
 		if err != nil {
-			cmd.PrintErr(err)
+			return err
 		}
-		rootCmd.Println(output)
+		cmd.Println(output)
+		return nil
 	},
 }
 
 func init() {
 	rootCmd.AddCommand(updateGhostAPICmd)
 
-	rootCmd.PersistentFlags().StringP("api-key", "", "", "Ghost API key")
-	rootCmd.PersistentFlags().StringP("api-url", "", "", "Ghost API URL")
+	updateGhostAPICmd.Flags().String("api-key", "", "Ghost API key")
+	updateGhostAPICmd.Flags().String("api-url", "", "Ghost API URL")
 }
