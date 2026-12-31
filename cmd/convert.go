@@ -14,6 +14,7 @@ import (
 	"github.com/front-matter/commonmeta/bibtex"
 	"github.com/front-matter/commonmeta/citation"
 	"github.com/front-matter/commonmeta/commonmeta"
+	"github.com/front-matter/commonmeta/containers"
 	"github.com/front-matter/commonmeta/crossref"
 	"github.com/front-matter/commonmeta/crossrefxml"
 	"github.com/front-matter/commonmeta/csl"
@@ -34,14 +35,16 @@ var convertCmd = &cobra.Command{
 	Use:   "convert <input>",
 	Short: "Convert scholarly metadata from one format to another",
 	Long: `Convert scholarly metadata between formats. The input is a file, DOI, URL,
-ROR ID or ORCID iD. The format is detected if --from is not used. Metadata in the
-local database (see import) are read from there, use --force to always get them
-from the source. Example usage:
+ROR ID or ORCID iD, or the ISSN, OpenAlex source ID or DataCite client ID of a
+journal, repository or other container. The format is detected if --from is not
+used. Metadata in the local database (see import) are read from there, use --force
+to always get them from the source. Example usage:
 
 commonmeta convert 10.5555/12345678
 commonmeta convert 10.5555/12345678 --from crossref --to citation --style vancouver --locale de-DE
 commonmeta convert https://ror.org/02nr0ka47 --to inveniordm
 commonmeta convert 0000-0003-1419-2405 --to schemaorg
+commonmeta convert 2749-9952
 commonmeta convert record.json --from commonmeta --to csl --file out.json`,
 	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
@@ -64,9 +67,13 @@ commonmeta convert record.json --from commonmeta --to csl --file out.json`,
 		var entity commonmeta.Entity // a person, organization or container
 		var err error
 
+		var fromContainer bool // the input is an identifier of a container
 		id, identifierType := utils.ValidateID(input)
 		if inputFile(input) {
 			id = ""
+		} else if fromContainer = containers.IsIdentifier(input) && slices.Contains([]string{"", "crossref", "datacite", "openalex", containers.FormatOpenAlex, containers.FormatDataCite}, from); fromContainer {
+			id = input
+			identifierType = ""
 		} else if id == "" {
 			return fmt.Errorf("file not found: %s", input)
 		}
@@ -97,10 +104,21 @@ commonmeta convert record.json --from commonmeta --to csl --file out.json`,
 		}
 		switch {
 		case err != nil || stored:
+		case fromContainer:
+			var container commonmeta.Container
+			container, err = findContainer(cmd, input)
+			entity.Container = &container
 		case id == "" && from == "ror":
 			orgdata, err = ror.Load(input)
 		case id == "" && from == "commonmeta":
 			data, entity, err = loadEntity(input)
+		case id == "" && isContainer(from):
+			var list []commonmeta.Entity
+			if list, err = loadContainers(input, from); err == nil && len(list) == 0 {
+				err = errors.New("no metadata found in file")
+			} else if err == nil {
+				entity = list[0]
+			}
 		case id == "" && isORCID(from):
 			var person commonmeta.Person
 			person, err = orcid.Load(input)
@@ -122,6 +140,17 @@ commonmeta convert record.json --from commonmeta --to csl --file out.json`,
 		}
 		if err != nil {
 			return err
+		}
+
+		// the DOI of a journal or other container
+		if containers.IsContainer(data) && (to == "commonmeta" || to == "schemaorg") {
+			container := containers.FromWork(data)
+			if id != "" && !stored && !noNetwork {
+				if container, err = containersClient(cmd).Complete(cmd.Context(), data); err != nil {
+					return err
+				}
+			}
+			entity = commonmeta.Entity{Container: &container}
 		}
 
 		if orgdata.ID != "" && (to == "commonmeta" || to == "schemaorg") {

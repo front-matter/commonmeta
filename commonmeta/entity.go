@@ -139,7 +139,7 @@ func entityKind(fields map[string]jsontext.Value) string {
 		return "person"
 	case has("acronym", "established", "status", "types"):
 		return "organization"
-	case !has("id") && has("identifiers", "title"):
+	case !has("id") && (has("title") || has("identifiers") && has("type")):
 		return "container"
 	}
 	return ""

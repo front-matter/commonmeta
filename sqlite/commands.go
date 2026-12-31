@@ -13,6 +13,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/front-matter/commonmeta/commonmeta"
+	"github.com/front-matter/commonmeta/containers"
 	"github.com/front-matter/commonmeta/crossref"
 	"github.com/front-matter/commonmeta/datacite"
 	"github.com/front-matter/commonmeta/ioutils"
@@ -34,7 +35,13 @@ func importCommand() *cobra.Command {
 		Long: `Import scholarly metadata into the local SQLite database, which is created if
 needed. Records that are already in the database are updated. The input is a
 DOI, a ROR ID, an ORCID iD, or a SQLite database with metadata records. Without
-input the records are retrieved from the API of the source. Example usage:
+input the records are retrieved from the API of the source.
+
+A journal, blog, repository or other container is imported together with its
+works. The input is an ISSN, an OpenAlex source ID, a DataCite client ID, or the
+DOI of the container. Use --containers to import all journals from Crossref, all
+clients from DataCite, or all sources from OpenAlex, without their works.
+Containers with the same identifier are combined. Example usage:
 
 commonmeta import 10.7554/elife.01561
 commonmeta import https://ror.org/02nr0ka47
@@ -42,36 +49,24 @@ commonmeta import https://orcid.org/0000-0003-1419-2405
 commonmeta import --from crossref --member 78 --type journal-article --number 100
 commonmeta import --from datacite --client cern.zenodo --number 100
 commonmeta import --from ror
+commonmeta import 2749-9952
+commonmeta import cern.zenodo --number 100
+commonmeta import --from openalex --containers
 commonmeta import crossref-2026-06-15.sqlite3.zst`,
 		Args: cobra.MaximumNArgs(1),
-		RunE: func(cmd *cobra.Command, args []string) error {
+		RunE: func(cmd *cobra.Command, args []string) (err error) {
 			db, _ := cmd.Flags().GetString("db")
 			path := Path(db)
 			from, _ := cmd.Flags().GetString("from")
-			source, err := ParseSource(from)
-			if err != nil {
-				return err
-			}
+			all, _ := cmd.Flags().GetBool("containers")
 			var written, older int
-			switch {
-			case len(args) == 1 && IsDatabase(args[0]):
-				written, older, err = importDatabase(cmd.Context(), path, args[0], source)
-			case len(args) == 1:
-				var r Record
-				if r, err = Fetch(args[0], source); err != nil {
-					return err
+			if all {
+				if len(args) > 0 {
+					return errors.New("--containers imports all containers and can't be used with an input")
 				}
-				written, older, err = writeList(cmd.Context(), path, []Record{r})
-			case source == ROR:
-				written, older, err = importROR(cmd, path)
-			case source == Crossref || source == DataCite:
-				var list []Record
-				if list, err = query(cmd, source); err != nil {
-					return err
-				}
-				written, older, err = writeList(cmd.Context(), path, list)
-			default:
-				return errors.New("please provide an input, or --from with crossref, datacite or ror")
+				written, older, err = importContainers(cmd, path, from)
+			} else {
+				written, older, err = importRecords(cmd, path, from, args)
 			}
 			if err != nil {
 				return err
@@ -85,8 +80,8 @@ commonmeta import crossref-2026-06-15.sqlite3.zst`,
 	}
 	f := cmd.Flags()
 	f.String("db", "", dbHelp)
-	f.StringP("from", "f", "", "source of the metadata: crossref, datacite, ror, orcid or csl")
-	f.IntP("number", "n", 10, "number of records from the API, up to 1000")
+	f.StringP("from", "f", "", "source of the metadata: crossref, datacite, ror, orcid or csl, or openalex with --containers")
+	f.IntP("number", "n", 10, "number of records from the API, up to 1000, or number of works in a container")
 	f.Int("page", 1, "page number")
 	f.String("member", "", "Crossref member ID")
 	f.String("client", "", "DataCite client ID")
@@ -96,8 +91,66 @@ commonmeta import crossref-2026-06-15.sqlite3.zst`,
 	f.String("orcid", "", "ORCID ID")
 	f.String("ror", "", "ROR ID")
 	f.Bool("sample", false, "random sample")
+	f.Bool("containers", false, "import all containers from crossref, datacite or openalex")
 	f.Bool("force", false, "import ROR again if the latest version is in the database")
 	return cmd
+}
+
+// importRecords imports the input, or records from an API without input.
+func importRecords(cmd *cobra.Command, path string, from string, args []string) (written int, older int, err error) {
+	source, err := ParseSource(from)
+	if err != nil {
+		if from == "openalex" {
+			err = errors.New("only containers can be imported from OpenAlex, please use --containers")
+		}
+		return 0, 0, err
+	}
+	ctx := cmd.Context()
+	switch {
+	case len(args) == 1 && IsDatabase(args[0]):
+		return importDatabase(ctx, path, args[0], source)
+	case len(args) == 1:
+		limit := 0
+		if cmd.Flags().Changed("number") {
+			if limit, _ = cmd.Flags().GetInt("number"); limit < 1 {
+				return 0, 0, errors.New("--number needs to be at least 1")
+			}
+		}
+		if containers.IsIdentifier(args[0]) {
+			container, err := newClient(cmd).Fetch(ctx, args[0])
+			if err != nil {
+				return 0, 0, err
+			}
+			return importContainer(cmd, path, container, limit)
+		}
+		r, err := Fetch(args[0], source)
+		if err != nil {
+			return 0, 0, err
+		}
+		if r.Source == Crossref || r.Source == DataCite {
+			e, err := r.Entity(false)
+			if err != nil {
+				return 0, 0, err
+			}
+			if containers.IsContainer(*e.Work) {
+				container, err := newClient(cmd).Complete(ctx, *e.Work)
+				if err != nil {
+					return 0, 0, err
+				}
+				return importContainer(cmd, path, container, limit)
+			}
+		}
+		return writeList(ctx, path, []Record{r})
+	case source == ROR:
+		return importROR(cmd, path)
+	case source == Crossref || source == DataCite:
+		list, err := query(cmd, source)
+		if err != nil {
+			return 0, 0, err
+		}
+		return writeList(ctx, path, list)
+	}
+	return 0, 0, errors.New("please provide an input, or --from with crossref, datacite or ror")
 }
 
 // query retrieves records from the Crossref or DataCite API.
@@ -331,9 +384,10 @@ func validateCommand() *cobra.Command {
 		Use:   "validate [input]",
 		Short: "Validate records in the local SQLite database",
 		Long: `Convert records in the local SQLite database to commonmeta, and validate them
-against the commonmeta schema. The input is a DOI, a ROR ID, an ORCID iD, or
-the path of another database. All records are validated without input. This doesn't change
-the database, and doesn't use the network. Example usage:
+against the commonmeta schema. The input is a DOI, a ROR ID, an ORCID iD,
+the ISSN or another identifier of a container, or the path of another database.
+All records are validated without input. This doesn't change the database, and
+doesn't use the network. Example usage:
 
 commonmeta validate
 commonmeta validate 10.25490/a97f-egyk
@@ -358,8 +412,8 @@ commonmeta validate crossref-2026-06-15.sqlite3`,
 			if len(args) == 1 && IsDatabase(args[0]) {
 				path = args[0]
 			} else if len(args) == 1 {
-				if id = pid(args[0]); id == "" {
-					return fmt.Errorf("%s: please provide a DOI, a ROR ID, an ORCID iD or a SQLite database", args[0])
+				if id = args[0]; pid(id) == "" && !containers.IsIdentifier(id) {
+					return fmt.Errorf("%s: please provide a DOI, a ROR ID, an ORCID iD, an identifier of a container or a SQLite database", id)
 				}
 			}
 			ioutils.DisableNetwork()
@@ -382,7 +436,7 @@ commonmeta validate crossref-2026-06-15.sqlite3`,
 			var v validation
 			check := func(r Record) error { return v.check(r, report) }
 			if id != "" {
-				r, err := s.Get(cmd.Context(), id)
+				r, err := s.Find(cmd.Context(), id)
 				if err != nil {
 					return err
 				}

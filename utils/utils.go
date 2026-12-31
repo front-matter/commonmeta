@@ -408,6 +408,8 @@ func FindFromFormatByContent(b []byte) string {
 		Conceptrecid  any            `json:"conceptrecid"`
 		ORCID         any            `json:"orcid-identifier"`
 		Pids          any            `json:"pids"`
+		ID            string         `json:"id"`
+		Type          string         `json:"type"`
 		Data          struct {
 			Type string `json:"type"`
 		} `json:"data"`
@@ -433,6 +435,10 @@ func FindFromFormatByContent(b []byte) string {
 		return "crossref"
 	case data.Conceptrecid != nil, data.Pids != nil:
 		return "inveniordm"
+	case data.Type == "clients", data.Data.Type == "clients":
+		return "datacite_client"
+	case strings.HasPrefix(data.ID, "https://openalex.org/S"):
+		return "openalex_source"
 	case data.ORCID != nil:
 		return "orcid"
 	case data.Issued.DateParts != nil:

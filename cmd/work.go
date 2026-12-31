@@ -171,8 +171,8 @@ func findStored(ctx context.Context, id string, from string, match bool) (common
 		return e, false, err
 	}
 	defer func() { _ = s.Close() }() // only read
-	r, err := s.Get(ctx, id)
-	if errors.Is(err, sqlite.ErrNotFound) || errors.Is(err, sqlite.ErrNoRecords) || err == nil && source != 0 && r.Source != source {
+	r, err := s.Find(ctx, id)
+	if errors.Is(err, sqlite.ErrNotFound) || errors.Is(err, sqlite.ErrNoRecords) || err == nil && source != 0 && r.Source != source && r.Source != sqlite.Container {
 		return e, false, nil
 	} else if err != nil {
 		return e, false, err
@@ -180,7 +180,7 @@ func findStored(ctx context.Context, id string, from string, match bool) (common
 	if e, err = r.Entity(match); err != nil {
 		return e, false, err
 	}
-	return e, e.Work != nil || e.Person != nil, nil
+	return e, e.Work != nil || e.Person != nil || e.Container != nil, nil
 }
 
 // listStored reads records from a SQLite database. Records that can't be

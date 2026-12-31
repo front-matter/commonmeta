@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+
+	"github.com/front-matter/commonmeta/commonmeta"
 )
 
 // batchSize is the number of records written in a transaction.
@@ -48,6 +50,8 @@ type Writer struct {
 	deleteIDs   *sql.Stmt // other identifiers of organizations
 	putID       *sql.Stmt
 	annotations bool
+	containers  bool             // the table for containers is available
+	container   *containerWriter // nil if no containers were written in the transaction
 	pending     int
 	// Written and Older are the number of records that were written, and that
 	// were left out because the database has a newer version.
@@ -67,6 +71,16 @@ func (s *Store) NewWriter(ctx context.Context) (*Writer, error) {
 func (w *Writer) Write(ctx context.Context, r Record) error {
 	if r.PID == "" {
 		return errors.New("record without identifier")
+	}
+	if r.Source == Container {
+		e, err := commonmeta.ReadEntity(r.Raw)
+		if err != nil {
+			return fmt.Errorf("writing %s: %w", r.PID, err)
+		}
+		if e.Container == nil {
+			return fmt.Errorf("writing %s: not a container", r.PID)
+		}
+		return w.writeContainer(ctx, *e.Container, r.PID)
 	}
 	if err := ctx.Err(); err != nil {
 		return fmt.Errorf("writing %s: %w", r.PID, err)
@@ -156,11 +170,17 @@ func (w *Writer) commit() error {
 		return nil
 	}
 	err := w.tx.Commit()
-	w.tx, w.put, w.clear, w.pending = nil, nil, nil, 0
+	w.tx, w.put, w.clear, w.container, w.pending = nil, nil, nil, nil, 0
 	if err != nil {
 		return fmt.Errorf("writing %s: %w", w.s.path, err)
 	}
 	return nil
+}
+
+// Flush writes the pending records, so that other programs can use the database
+// while the next records are retrieved.
+func (w *Writer) Flush() error {
+	return w.commit()
 }
 
 // Close writes the remaining records and builds the index for queries by source.
@@ -189,6 +209,6 @@ func (w *Writer) Rollback() error {
 		return nil
 	}
 	err := w.tx.Rollback()
-	w.tx, w.put, w.clear = nil, nil, nil
+	w.tx, w.put, w.clear, w.container = nil, nil, nil, nil
 	return err
 }

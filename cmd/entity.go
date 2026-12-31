@@ -1,13 +1,18 @@
 package cmd
 
 import (
+	"context"
 	"errors"
 	"fmt"
 
+	"github.com/spf13/cobra"
+
 	"github.com/front-matter/commonmeta/commonmeta"
+	"github.com/front-matter/commonmeta/containers"
 	"github.com/front-matter/commonmeta/inveniordm"
 	"github.com/front-matter/commonmeta/orcid"
 	"github.com/front-matter/commonmeta/schemaorg"
+	"github.com/front-matter/commonmeta/sqlite"
 )
 
 // errEntityFormat is returned for output formats that only support works.
@@ -36,6 +41,105 @@ func loadEntity(filename string) (commonmeta.Data, commonmeta.Entity, error) {
 // isORCID reports whether the input format has persons from ORCID.
 func isORCID(from string) bool {
 	return from == "orcid" || from == "orcid_xml"
+}
+
+// isContainer reports whether the input format has containers.
+func isContainer(from string) bool {
+	return from == containers.FormatOpenAlex || from == containers.FormatDataCite
+}
+
+// containersClient returns a client that reports problems.
+func containersClient(cmd *cobra.Command) *containers.Client {
+	client := containers.NewClient()
+	client.Progress = func(message string) { cmd.PrintErrln(message) }
+	return client
+}
+
+// loadContainers loads containers from a file with OpenAlex sources or DataCite
+// clients.
+func loadContainers(filename string, from string) ([]commonmeta.Entity, error) {
+	list, err := containers.Load(filename, from)
+	if err != nil {
+		return nil, err
+	}
+	entities := make([]commonmeta.Entity, len(list))
+	for i := range list {
+		entities[i].Container = &list[i]
+	}
+	return entities, nil
+}
+
+// findContainer looks up a container in the local database, and then with the
+// APIs of OpenAlex, Crossref and DataCite.
+func findContainer(cmd *cobra.Command, id string) (commonmeta.Container, error) {
+	force, _ := cmd.Flags().GetBool("force")
+	noNetwork, _ := cmd.Flags().GetBool("no-network")
+	if !force {
+		c, err := storedContainer(cmd.Context(), id)
+		switch {
+		case err == nil:
+			return c, nil
+		case errors.Is(err, sqlite.ErrNoDatabase), errors.Is(err, sqlite.ErrNotFound), errors.Is(err, sqlite.ErrNoRecords):
+		case noNetwork:
+			return c, err
+		default:
+			cmd.PrintErrln("Not using the local database:", err)
+		}
+	}
+	if noNetwork {
+		return commonmeta.Container{}, fmt.Errorf("%s is not in the local database, and --no-network is used", id)
+	}
+	return containersClient(cmd).Fetch(cmd.Context(), id)
+}
+
+func storedContainer(ctx context.Context, id string) (commonmeta.Container, error) {
+	s, err := sqlite.Open(ctx, sqlite.Path(""))
+	if err != nil {
+		return commonmeta.Container{}, err
+	}
+	defer func() { _ = s.Close() }() // only read
+	r, err := s.Container(ctx, id)
+	if err != nil {
+		return commonmeta.Container{}, err
+	}
+	e, err := r.Entity(false)
+	if err != nil {
+		return commonmeta.Container{}, err
+	}
+	return *e.Container, nil
+}
+
+// listContainer returns a container and its works. Works need network access.
+func listContainer(cmd *cobra.Command, id string, number int, page int, match bool) ([]commonmeta.Entity, error) {
+	c, err := findContainer(cmd, id)
+	if err != nil {
+		return nil, err
+	}
+	entities := []commonmeta.Entity{{Container: &c}}
+	if noNetwork, _ := cmd.Flags().GetBool("no-network"); noNetwork {
+		cmd.PrintErrln("Works in the container are left out, as --no-network is used")
+		return entities, nil
+	}
+	if number < 1 {
+		number = 10
+	}
+	skip := number * (max(page, 1) - 1)
+	if skip+number > containers.MaxWorks {
+		return nil, fmt.Errorf("only the first %d works in a container are available", containers.MaxWorks)
+	}
+	err = containersClient(cmd).EachWork(cmd.Context(), c, skip+number, func(raw containers.RawWork) (bool, error) {
+		if skip > 0 {
+			skip--
+			return true, nil
+		}
+		work, err := raw.Read(match)
+		if err != nil {
+			return false, fmt.Errorf("reading %s: %w", raw.DOI, err)
+		}
+		entities = append(entities, commonmeta.Entity{Work: &work})
+		return len(entities) <= number, nil
+	})
+	return entities, err
 }
 
 // loadPersons loads persons from a file with ORCID records.

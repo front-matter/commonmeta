@@ -100,12 +100,11 @@ func (s *Store) organizationPID(ctx context.Context, type_ string, id string) (s
 	// commonmeta-rs has the main funder ID and GRID in this table. Without an
 	// index the query would read the full table.
 	if type_ == "fundref" || type_ == "grid" {
-		indexes, err := s.strings(ctx, `SELECT l.name FROM pragma_index_list('pid_annotations') l JOIN pragma_index_info(l.name) i
-			WHERE i.seqno = 0 AND i.name = ?`, type_)
+		ok, err := s.hasIndex(ctx, "pid_annotations", type_)
 		if err != nil {
 			return "", fmt.Errorf("reading %s: %w", s.path, err)
 		}
-		if len(indexes) > 0 {
+		if ok {
 			column := quote(type_)
 			err := s.db.QueryRowContext(ctx, `SELECT pid FROM pid_annotations WHERE `+column+` = ? AND `+column+` != '' LIMIT 1`, id).Scan(&found)
 			if err == nil {

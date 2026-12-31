@@ -13,8 +13,11 @@ import (
 // name in commonmeta-rs.
 func normalizeFlag(_ *pflag.FlagSet, name string) pflag.NormalizedName {
 	name = strings.ReplaceAll(name, "_", "-")
-	if name == "test-mode" {
+	switch name {
+	case "test-mode":
 		name = "development"
+	case "clients", "journals", "sources":
+		name = "containers"
 	}
 	return pflag.NormalizedName(name)
 }

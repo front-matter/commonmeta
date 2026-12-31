@@ -20,6 +20,8 @@ func TestFindFromFormatByContent(t *testing.T) {
 		`<resource xmlns="http://datacite.org/schema/kernel-4">`:           "datacite_xml",
 		`<record:record xmlns:record="http://www.orcid.org/ns/record">`:    "orcid_xml",
 		`{"orcid-identifier":{"path":"0000-0002-0068-716X"}}`:              "orcid",
+		`{"id":"https://openalex.org/S1","issn":[]}`:                       "openalex_source",
+		`{"data":{"id":"cern.zenodo","type":"clients"}}`:                   "datacite_client",
 		"TY  - JOUR":      "ris",
 		"@article{a}":     "bibtex",
 		`{"source":1}`:    "",

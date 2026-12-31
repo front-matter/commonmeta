@@ -31,6 +31,8 @@ Commonmeta reads and/or writes these metadata formats:
 | [InvenioRDM](https://inveniordm.docs.cern.ch/reference/metadata/)                                | inveniordm    | application/vnd.inveniordm.v1+json     | yes | yes   |
 | [ORCID](https://info.orcid.org/documentation/)                                                  | orcid         | application/vnd.orcid+json             | yes     | yes     |
 | [ORCID XML](https://info.orcid.org/documentation/)                                              | orcid_xml     | application/vnd.orcid+xml              | yes     | no      |
+| [OpenAlex sources](https://developers.openalex.org/)                                           | openalex_source | application/json                      | yes     | no      |
+| [DataCite clients](https://support.datacite.org/docs/api)                                       | datacite_client | application/json                      | yes     | no      |
 | [OpenAlex](https://www.openalex.org/)                                                           | openalex     |    | yes | yes    |
 
 _commonmeta_: the Commonmeta format is the native format for the library and used internally.
@@ -67,6 +69,24 @@ commonmeta convert 10.7554/elife.01567 --to bibtex --no-network
 ```
 
 Run `commonmeta import --from ror` once to store all organizations in [ROR](https://ror.org), and again to update to the latest ROR release. Organizations that are not in the database are looked up with the ROR API.
+
+### Journals, blogs and repositories
+
+Containers of works are available from OpenAlex, Crossref and DataCite. Use the ISSN, OpenAlex source ID, DataCite client ID or DOI of a container to show it, list its latest works, or import it together with its works:
+
+```bash
+commonmeta convert 2749-9952
+commonmeta list 2749-9952 --number 20
+commonmeta import 2749-9952
+```
+
+Use `--containers` to import all of them. Containers with the same identifier are combined:
+
+```bash
+commonmeta import --from openalex --containers
+commonmeta import --from datacite --containers
+commonmeta import --from crossref --containers
+```
 
 The location of the database is set with the `COMMONMETA_DB` environment variable. The commands `stats`, `settings`, `validate` and `export` also work with the database.
 

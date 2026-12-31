@@ -14,6 +14,7 @@ import (
 	"github.com/front-matter/commonmeta/bibtex"
 	"github.com/front-matter/commonmeta/citation"
 	"github.com/front-matter/commonmeta/commonmeta"
+	"github.com/front-matter/commonmeta/containers"
 	"github.com/front-matter/commonmeta/crossref"
 	"github.com/front-matter/commonmeta/crossrefxml"
 	"github.com/front-matter/commonmeta/csl"
@@ -37,13 +38,16 @@ var listCmd = &cobra.Command{
 	Short: "A list of scholarly metadata",
 	Long: `A list of scholarly metadata retrieved via file or API. The input is a file with a
 list of records, or a SQLite database, where the first 10 records are shown
-unless --number is used (0 for all). Example usage:
+unless --number is used (0 for all). With the ISSN, OpenAlex source ID, DataCite
+client ID or DOI of a journal, repository or other container as input, this is the
+container and its latest works. Example usage:
 
 commonmeta list --number 10 --member 78 --type journal-article --from crossref
 commonmeta list --number 10 --client cern.zenodo --type dataset --from datacite
 commonmeta list --number 10 --from inveniordm --from-host rogue-scholar.org --community front_matter
 commonmeta list records.json --from commonmeta --to bibtex
-commonmeta list crossref-2026-06-15.sqlite3.zst --number 100 --to csl`,
+commonmeta list crossref-2026-06-15.sqlite3.zst --number 100 --to csl
+commonmeta list 2749-9952 --number 20`,
 	Args: cobra.MaximumNArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		var input string // a file, content is fetched via API without it
@@ -75,15 +79,22 @@ commonmeta list crossref-2026-06-15.sqlite3.zst --number 100 --to csl`,
 
 		if len(args) > 0 {
 			input = args[0]
-			if !inputFile(input) {
+			if _, type_ := containers.ParseIdentifier(input); !inputFile(input) && type_ == "" {
 				return fmt.Errorf("file not found: %s", input)
 			}
 		}
 
-		if input != "" && from == "" && !sqlite.IsDatabase(input) {
+		container := input != "" && !inputFile(input)
+		if container && !slices.Contains([]string{"", "commonmeta", "crossref", "datacite", "openalex"}, from) {
+			return fmt.Errorf("%s: containers are not available in this format", from)
+		}
+		if input != "" && !container && from == "" && !sqlite.IsDatabase(input) {
 			from = findFormat(input)
 		}
-		if input != "" && sqlite.IsDatabase(input) {
+		if container {
+			entities, err = listContainer(cmd, input, number, page, match)
+			data = commonmeta.Works(entities)
+		} else if input != "" && sqlite.IsDatabase(input) {
 			entities, err = listStored(cmd, input, from)
 			data = commonmeta.Works(entities)
 			if from == "ror" && !cmd.Flags().Changed("to") {
@@ -106,6 +117,8 @@ commonmeta list crossref-2026-06-15.sqlite3.zst --number 100 --to csl`,
 		} else if input != "" && (from == "" || from == "commonmeta") {
 			entities, err = commonmeta.LoadEntities(input)
 			data = commonmeta.Works(entities)
+		} else if input != "" && isContainer(from) {
+			entities, err = loadContainers(input, from)
 		} else if input != "" && isORCID(from) {
 			entities, err = loadPersons(input)
 		} else if input != "" {

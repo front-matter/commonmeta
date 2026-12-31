@@ -152,6 +152,13 @@ func doiRecord(raw jsontext.Value, source Source) (Record, error) {
 // written, and how many were older than those in the database. It creates the
 // database if needed.
 func Write(ctx context.Context, path string, each func(put func(Record) error) error) (written int, older int, err error) {
+	return writeWith(ctx, path, func(w *Writer) error {
+		return each(func(r Record) error { return w.Write(ctx, r) })
+	})
+}
+
+// writeWith calls fn with a writer for the database, which is created if needed.
+func writeWith(ctx context.Context, path string, fn func(*Writer) error) (written int, older int, err error) {
 	s, err := Create(ctx, path)
 	if err != nil {
 		return 0, 0, err
@@ -161,7 +168,7 @@ func Write(ctx context.Context, path string, each func(put func(Record) error) e
 	if err != nil {
 		return 0, 0, err
 	}
-	if err := each(func(r Record) error { return w.Write(ctx, r) }); err != nil {
+	if err := fn(w); err != nil {
 		return w.Written, w.Older, errors.Join(err, w.Rollback())
 	}
 	return w.Written, w.Older, w.Close(ctx)
