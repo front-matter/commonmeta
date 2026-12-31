@@ -259,3 +259,23 @@ func TestWriteAllYAML(t *testing.T) {
 		t.Errorf("unexpected YAML: %s", b)
 	}
 }
+
+// TestWriteCrossref compares the output with the shared fixture.
+func TestWriteCrossref(t *testing.T) {
+	t.Parallel()
+	data, err := commonmeta.Load(writeFixture(t, "commonmeta/crossref_journal_article.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := crossref.Write(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := schema.Fixture("crossref_out/crossref_journal_article.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if diff := cmp.Diff(generic(t, want), generic(t, got)); diff != "" {
+		t.Errorf("mismatch (-want +got):\n%s", diff)
+	}
+}
