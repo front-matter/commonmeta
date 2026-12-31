@@ -17,6 +17,7 @@ import (
 	"github.com/front-matter/commonmeta/crossrefxml"
 	"github.com/front-matter/commonmeta/csl"
 	"github.com/front-matter/commonmeta/datacite"
+	"github.com/front-matter/commonmeta/datacitexml"
 	"github.com/front-matter/commonmeta/inveniordm"
 	"github.com/front-matter/commonmeta/ioutils"
 	"github.com/front-matter/commonmeta/jsonutils"
@@ -183,6 +184,12 @@ var listCmd = &cobra.Command{
 				cmd.PrintErrln("An error occurred:", err)
 				os.Exit(1)
 			}
+		} else if to == "datacite_xml" || to == "datacitexml" {
+			output, err = datacitexml.WriteAll(data)
+			if err != nil {
+				cmd.PrintErrln("An error occurred:", err)
+				os.Exit(1)
+			}
 		} else if to == "openalex" {
 			output, err = openalex.WriteAll(data)
 			if err != nil {
@@ -213,7 +220,7 @@ var listCmd = &cobra.Command{
 			return
 		}
 
-		isJSON := !slices.Contains([]string{"crossrefxml", "citation", "bibtex", "ris"}, to)
+		isJSON := !slices.Contains([]string{"crossrefxml", "citation", "bibtex", "ris", "datacite_xml", "datacitexml"}, to)
 		if isJSON && extension == ".json" {
 			output, err = jsonutils.Indent(output)
 			if err != nil {

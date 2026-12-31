@@ -15,6 +15,7 @@ import (
 	"github.com/front-matter/commonmeta/crossrefxml"
 	"github.com/front-matter/commonmeta/csl"
 	"github.com/front-matter/commonmeta/datacite"
+	"github.com/front-matter/commonmeta/datacitexml"
 	"github.com/front-matter/commonmeta/inveniordm"
 	"github.com/front-matter/commonmeta/jsonutils"
 	"github.com/front-matter/commonmeta/openalex"
@@ -174,6 +175,12 @@ commonmeta convert 10.5555/12345678 -f crossref -t citation --style vancouver --
 				cmd.PrintErrln("An error occurred:", err)
 				os.Exit(1)
 			}
+		} else if to == "datacite_xml" || to == "datacitexml" {
+			output, err = datacitexml.Write(data)
+			if err != nil {
+				cmd.PrintErrln("An error occurred:", err)
+				os.Exit(1)
+			}
 		} else if to == "openalex" {
 			output, err = openalex.Write(data)
 			if err != nil {
@@ -207,7 +214,7 @@ commonmeta convert 10.5555/12345678 -f crossref -t citation --style vancouver --
 
 		if to == "bibtex" || to == "ris" {
 			cmd.Print(string(output))
-		} else if to == "crossrefxml" || to == "inveniordm" || to == "citation" {
+		} else if to == "crossrefxml" || to == "datacite_xml" || to == "datacitexml" || to == "inveniordm" || to == "citation" {
 			cmd.Printf("%s\n", output)
 		} else {
 			out, indentErr := jsonutils.Indent(output)
