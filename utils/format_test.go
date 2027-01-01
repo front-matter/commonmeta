@@ -35,3 +35,20 @@ func TestFindFromFormatByContent(t *testing.T) {
 		}
 	}
 }
+
+func TestFindFromFormatSchemaorg(t *testing.T) {
+	t.Parallel()
+	for context, want := range map[string]string{
+		"http://schema.org":   "schemaorg",
+		"https://schema.org":  "schemaorg",
+		"https://schema.org/": "schemaorg",
+		"https://example.org": "",
+	} {
+		if got := utils.FindFromFormatByString(`{"@context":"` + context + `"}`); got != want {
+			t.Errorf("string with %s: want %q, got %q", context, want, got)
+		}
+		if got := utils.FindFromFormatByMap(map[string]any{"@context": context}); got != want {
+			t.Errorf("map with %s: want %q, got %q", context, want, got)
+		}
+	}
+}

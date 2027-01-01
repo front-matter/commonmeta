@@ -309,6 +309,11 @@ func FindFromFormatByExt(ext string) string {
 	return ""
 }
 
+// isSchemaorg reports whether a JSON-LD context is Schema.org.
+func isSchemaorg(context string) bool {
+	return slices.Contains([]string{"http://schema.org", "https://schema.org"}, strings.TrimSuffix(context, "/"))
+}
+
 // FindFromFormatByMap finds the commonmeta reader from format by map
 func FindFromFormatByMap(m map[string]interface{}) string {
 	if m == nil {
@@ -317,7 +322,7 @@ func FindFromFormatByMap(m map[string]interface{}) string {
 	if v, ok := m["schema_version"]; ok && strings.HasPrefix(v.(string), "https://commonmeta.org") {
 		return "commonmeta"
 	}
-	if v, ok := m["@context"]; ok && v == "http://schema.org" {
+	if v, ok := m["@context"].(string); ok && isSchemaorg(v) {
 		return "schemaorg"
 	}
 	if v, ok := m["@context"]; ok && v == "https://raw.githubusercontent.com/codemeta/codemeta/master/codemeta.jsonld" {
@@ -353,7 +358,7 @@ func FindFromFormatByString(str string) string {
 	if v, ok := data["schema_version"]; ok && strings.HasPrefix(v.(string), "https://commonmeta.org") {
 		return "commonmeta"
 	}
-	if v, ok := data["@context"]; ok && v == "http://schema.org" {
+	if v, ok := data["@context"].(string); ok && isSchemaorg(v) {
 		return "schemaorg"
 	}
 	if v, ok := data["@context"]; ok && v == "https://raw.githubusercontent.com/codemeta/codemeta/master/codemeta.jsonld" {
