@@ -47,16 +47,17 @@ type Schemaorg struct {
 	Encoding              []MediaObject `json:"encoding,omitempty"`
 	Headline              string        `json:"headline,omitempty"`
 	Identifier            []string      `json:"identifier,omitempty"`
-	IncludedInDataCatalog DataCatalog   `json:"includedInDataCatalog,omitempty"`
+	Image                 string        `json:"image,omitempty"`
+	IncludedInDataCatalog DataCatalog   `json:"includedInDataCatalog,omitzero"`
 	InLanguage            string        `json:"inLanguage,omitempty"`
+	IsPartOf              CreativeWork  `json:"isPartOf,omitzero"`
 	Keywords              string        `json:"keywords,omitempty"`
 	License               string        `json:"license,omitempty"`
 	Name                  string        `json:"name,omitempty"`
 	PageStart             string        `json:"pageStart,omitempty"`
 	PageEnd               string        `json:"pageEnd,omitempty"`
-	Periodical            Periodical    `json:"periodical,omitempty"`
-	Provider              Provider      `json:"provider,omitempty"`
-	Publisher             Publisher     `json:"publisher,omitempty"`
+	Provider              Provider      `json:"provider,omitzero"`
+	Publisher             Publisher     `json:"publisher,omitzero"`
 	URL                   string        `json:"url,omitempty"`
 	Version               string        `json:"version,omitempty"`
 }
@@ -120,11 +121,13 @@ type Citation struct {
 
 // CreativeWork represents the container of a work, e.g. a blog or periodical.
 type CreativeWork struct {
-	ID       string   `json:"@id,omitempty"`
-	Type     string   `json:"@type,omitempty"`
-	Name     string   `json:"name,omitempty"`
-	ISSN     string   `json:"issn,omitempty"`
-	Provider Provider `json:"provider,omitempty"`
+	ID             string   `json:"@id,omitempty"`
+	Type           string   `json:"@type,omitempty"`
+	AdditionalType string   `json:"additionalType,omitempty"`
+	Name           string   `json:"name,omitempty"`
+	ISSN           string   `json:"issn,omitempty"`
+	Provider       Provider `json:"provider,omitzero"`
+	URL            string   `json:"url,omitempty"`
 }
 
 // Coderepository
@@ -136,9 +139,9 @@ type Contributor struct {
 	ID          string       `json:"@id,omitempty"`
 	Type        string       `json:"@type,omitempty"`
 	GivenName   string       `json:"givenName,omitempty"`
-	FamilyName  string       `json:"familyName"`
+	FamilyName  string       `json:"familyName,omitempty"`
 	Name        string       `json:"name,omitempty"`
-	Affiliation Organization `json:"affiliation,omitempty"`
+	Affiliation Organization `json:"affiliation,omitzero"`
 }
 
 // Datacatalog represents a collection of datasets.
@@ -152,9 +155,9 @@ type Editor struct {
 	ID          string       `json:"@id,omitempty"`
 	Type        string       `json:"@type,omitempty"`
 	GivenName   string       `json:"givenName,omitempty"`
-	FamilyName  string       `json:"familyName"`
+	FamilyName  string       `json:"familyName,omitempty"`
 	Name        string       `json:"name,omitempty"`
-	Affiliation Organization `json:"affiliation,omitempty"`
+	Affiliation Organization `json:"affiliation,omitzero"`
 }
 
 // MediaObject represents a media object, such as an image, video, audio, or text object
@@ -171,16 +174,9 @@ type MediaObject struct {
 // Organization represents an organization such as a school, NGO, corporation, club, etc.
 type Organization struct {
 	ID     string `json:"@id,omitempty"`
+	Type   string `json:"@type,omitempty"`
 	SameAs string `json:"sameAs,omitempty"`
 	Name   string `json:"name"`
-}
-
-// Periodical represents a publication in any medium issued in successive parts bearing numerical or chronological designations and intended to continue indefinitely, such as a magazine, scholarly journal, or newspaper.
-type Periodical struct {
-	ID   string `json:"@id,omitempty"`
-	Type string `json:"@type"`
-	Name string `json:"name,omitempty"`
-	ISSN string `json:"issn,omitempty"`
 }
 
 // Person represents a person (alive, dead, undead, or fictional).

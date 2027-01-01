@@ -2,6 +2,7 @@
 package schemaorg
 
 import (
+	"cmp"
 	"encoding/json/v2"
 	"fmt"
 	"slices"
@@ -9,34 +10,28 @@ import (
 	"strings"
 
 	"github.com/front-matter/commonmeta/commonmeta"
+	"github.com/front-matter/commonmeta/doiutils"
 )
 
 // Convert converts commonmeta metadata to Schema.org metadata.
 func Convert(data commonmeta.Data) (Schemaorg, error) {
 	var schemaorg Schemaorg
 
-	schemaorg.Context = "http://schema.org"
+	schemaorg.Context = "https://schema.org"
 	schemaorg.ID = data.ID
-	schemaorg.Type = commonmeta.CMToSOMappings[data.Type]
+	schemaorg.Type = cmp.Or(commonmeta.CMToSOMappings[data.Type], "CreativeWork")
 
 	schemaorg.AdditionalType = data.AdditionalType
 	if len(data.Contributors) > 0 {
 		for _, c := range data.Contributors {
 			if slices.Contains(c.Roles, "Author") {
 				if c.Type == "Person" {
-					var affiliation Organization
-					if len(c.Affiliations()) > 0 {
-						affiliation = Organization{
-							ID:   c.Affiliations()[0].Identifier,
-							Name: c.Affiliations()[0].Name,
-						}
-					}
 					schemaorg.Author = append(schemaorg.Author, Contributor{
 						ID:          c.ID(),
 						Type:        "Person",
 						GivenName:   c.GivenName(),
 						FamilyName:  c.FamilyName(),
-						Affiliation: affiliation,
+						Affiliation: affiliation(c),
 					})
 				} else if c.Type == "Organization" {
 					schemaorg.Author = append(schemaorg.Author, Contributor{
@@ -47,22 +42,17 @@ func Convert(data commonmeta.Data) (Schemaorg, error) {
 				}
 			} else if slices.Contains(c.Roles, "Editor") {
 				if c.Type == "Person" {
-					var affiliation Organization
-					if len(c.Affiliations()) > 0 {
-						affiliation = Organization{
-							ID:   c.Affiliations()[0].Identifier,
-							Name: c.Affiliations()[0].Name,
-						}
-					}
 					schemaorg.Editor = append(schemaorg.Editor, Editor{
 						ID:          c.ID(),
+						Type:        "Person",
 						GivenName:   c.GivenName(),
 						FamilyName:  c.FamilyName(),
-						Affiliation: affiliation,
+						Affiliation: affiliation(c),
 					})
 				} else if c.Type == "Organization" {
 					schemaorg.Editor = append(schemaorg.Editor, Editor{
 						ID:   c.ID(),
+						Type: "Organization",
 						Name: c.Name(),
 					})
 				}
@@ -86,17 +76,13 @@ func Convert(data commonmeta.Data) (Schemaorg, error) {
 		}
 	}
 
-	if data.Type == "Dataset" {
+	if data.Type != "Dataset" {
+		schemaorg.IsPartOf = isPartOf(data.Container)
+	} else if id := data.Container.Identifier(""); id != "" || data.Container.Title != "" {
 		schemaorg.IncludedInDataCatalog = DataCatalog{
-			ID:   data.Container.Identifier(""),
+			ID:   id,
 			Type: "DataCatalog",
 			Name: data.Container.Title,
-		}
-	} else {
-		schemaorg.Periodical = Periodical{
-			Type: "Periodical",
-			Name: data.Container.Title,
-			ISSN: data.Container.Identifier("ISSN"),
 		}
 	}
 
@@ -132,6 +118,7 @@ func Convert(data commonmeta.Data) (Schemaorg, error) {
 			schemaorg.Identifier = append(schemaorg.Identifier, identifier.Identifier)
 		}
 	}
+	schemaorg.Image = data.Image
 	schemaorg.InLanguage = data.Language
 	if len(data.Subjects) > 0 {
 		var keywords []string
@@ -146,18 +133,59 @@ func Convert(data commonmeta.Data) (Schemaorg, error) {
 	schemaorg.Name = data.Title
 	schemaorg.PageStart = data.Container.FirstPage
 	schemaorg.PageEnd = data.Container.LastPage
-	schemaorg.Provider = Provider{
-		Type: "Organization",
-		Name: data.Provider,
+	if data.Provider != "" {
+		schemaorg.Provider = Provider{Type: "Organization", Name: data.Provider}
 	}
-	schemaorg.Publisher = Publisher{
-		Type: "Organization",
-		Name: data.Publisher.Name,
+	if data.Publisher.Name != "" {
+		schemaorg.Publisher = Publisher{Type: "Organization", Name: data.Publisher.Name}
 	}
 	schemaorg.URL = data.URL
 	schemaorg.Version = data.Version
 
 	return schemaorg, nil
+}
+
+// affiliation returns the first affiliation of a contributor, or the zero value
+// if there is none.
+func affiliation(c commonmeta.Contributor) Organization {
+	affiliations := c.Affiliations()
+	if len(affiliations) == 0 || affiliations[0].Name == "" && affiliations[0].Identifier == "" {
+		return Organization{}
+	}
+	return Organization{
+		ID:   affiliations[0].Identifier,
+		Type: "Organization",
+		Name: affiliations[0].Name,
+	}
+}
+
+// isPartOf returns the journal, blog or other container of a work, or the zero
+// value if there is none. Schema.org has types for journals and blogs, the
+// additionalType names the others.
+func isPartOf(container commonmeta.Container) CreativeWork {
+	work := CreativeWork{
+		ID:   doiutils.NormalizeDOI(container.Identifier("DOI")),
+		Name: container.Title,
+		ISSN: container.Identifier("ISSN"),
+		URL:  container.URL,
+	}
+	if work == (CreativeWork{}) {
+		return work
+	}
+	switch container.Type {
+	case "Journal", "Periodical":
+		work.Type = "Periodical"
+	case "Blog":
+		work.Type = "Blog"
+	default:
+		work.Type = "CreativeWork"
+		work.AdditionalType = container.Type
+	}
+	// the platform of a blog is the service behind it
+	if container.Platform != "" {
+		work.Provider = Provider{Type: "Organization", Name: container.Platform}
+	}
+	return work
 }
 
 // Write writes schemaorg metadata.

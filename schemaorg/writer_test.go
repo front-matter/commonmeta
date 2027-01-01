@@ -68,3 +68,77 @@ func TestWrite(t *testing.T) {
 		}
 	}
 }
+
+func person(given, family string, affiliations ...commonmeta.Affiliation) *commonmeta.Person {
+	return &commonmeta.Person{GivenName: given, FamilyName: family, Affiliations: affiliations}
+}
+
+func TestWriteOffline(t *testing.T) {
+	t.Parallel()
+
+	const head = `"@context": "https://schema.org", "@id": "https://doi.org/10.5555/abc", `
+	for _, tc := range []struct {
+		name string
+		data commonmeta.Data
+		want string
+	}{
+		{"blog post", commonmeta.Data{
+			Type:          "BlogPost",
+			Title:         "A post",
+			DatePublished: "2026-08-05",
+			Image:         "https://example.org/a.png",
+			Contributors:  []commonmeta.Contributor{{Type: "Person", Person: person("Jane", "Doe"), Roles: []string{"Author"}}},
+			Container: commonmeta.Container{
+				Type: "Blog", Title: "A Blog", URL: "https://example.org", Platform: "Hugo",
+				Identifiers: []commonmeta.ContainerIdentifier{{Identifier: "2749-9952", IdentifierType: "ISSN"}},
+			},
+			Publisher: commonmeta.Organization{Name: "Front Matter"},
+		}, `"@type": "BlogPosting", "name": "A post", "datePublished": "2026-08-05", "image": "https://example.org/a.png",
+			"author": [{"@type": "Person", "givenName": "Jane", "familyName": "Doe"}],
+			"isPartOf": {"@type": "Blog", "name": "A Blog", "issn": "2749-9952", "url": "https://example.org", "provider": {"@type": "Organization", "name": "Hugo"}},
+			"publisher": {"@type": "Organization", "name": "Front Matter"}`},
+		{"journal article", commonmeta.Data{
+			Type:     "JournalArticle",
+			Provider: "Crossref",
+			Contributors: []commonmeta.Contributor{
+				{Type: "Person", Person: person("Jane", "Doe", commonmeta.Affiliation{Identifier: "https://ror.org/03yrm5c26", Name: "CDL"}), Roles: []string{"Author"}},
+				{Type: "Organization", Organization: &commonmeta.Organization{Name: "A Group"}, Roles: []string{"Author"}},
+				{Type: "Person", Person: person("Ann", "Roe"), Roles: []string{"Editor"}},
+			},
+			Container: commonmeta.Container{Type: "Journal", Title: "A Journal"},
+		}, `"@type": "ScholarlyArticle",
+			"author": [
+				{"@type": "Person", "givenName": "Jane", "familyName": "Doe", "affiliation": {"@id": "https://ror.org/03yrm5c26", "@type": "Organization", "name": "CDL"}},
+				{"@type": "Organization", "name": "A Group"}],
+			"editor": [{"@type": "Person", "givenName": "Ann", "familyName": "Roe"}],
+			"isPartOf": {"@type": "Periodical", "name": "A Journal"},
+			"provider": {"@type": "Organization", "name": "Crossref"}`},
+		{"other container", commonmeta.Data{
+			Type: "BookChapter", Container: commonmeta.Container{Type: "Book", Title: "A Book"},
+		}, `"@type": "BookChapter", "isPartOf": {"@type": "CreativeWork", "additionalType": "Book", "name": "A Book"}`},
+		{"dataset", commonmeta.Data{
+			Type: "Dataset", Container: commonmeta.Container{Type: "DataRepository", Title: "Dryad"},
+		}, `"@type": "Dataset", "includedInDataCatalog": {"@type": "DataCatalog", "name": "Dryad"}`},
+		{"dataset without container", commonmeta.Data{Type: "Dataset"}, `"@type": "Dataset"`},
+		{"type without mapping", commonmeta.Data{Type: "Other"}, `"@type": "CreativeWork"`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			tc.data.ID = "https://doi.org/10.5555/abc"
+			b, err := schemaorg.Write(tc.data)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got, want map[string]any
+			if err := json.Unmarshal(b, &got); err != nil {
+				t.Fatal(err)
+			}
+			if err := json.Unmarshal([]byte("{"+head+tc.want+"}"), &want); err != nil {
+				t.Fatal(err)
+			}
+			if diff := cmp.Diff(want, got); diff != "" {
+				t.Errorf("-want +got %s", diff)
+			}
+		})
+	}
+}
